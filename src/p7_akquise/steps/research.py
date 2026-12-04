@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlparse
 
 from pydantic import BaseModel, Field
 
+from p7_akquise.clients.claude_web_client import ApiKeyError, is_auth_error
 from p7_akquise.clients.firecrawl_client import BLOCKED_DOMAINS, FirecrawlClient
 from p7_akquise.clients.llm import LLMClient
 from p7_akquise.models import (
@@ -281,6 +282,8 @@ SEITENTEXTE:
                 if extracted_data and "kriterien" in extracted_data:
                     break
             except Exception as e:
+                if is_auth_error(e):
+                    raise ApiKeyError(f"Claude-API lehnt den Key ab: {e}") from e
                 logger.warning("LLM-Extraktionsfehler für %s (Versuch %d/2): %s", candidate.domain, attempt + 1, e)
                 if attempt == 1:
                     return self._error_lead(lead, f"LLM-Extraktionsfehler: {e}")

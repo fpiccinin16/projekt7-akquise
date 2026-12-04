@@ -81,3 +81,33 @@ def test_careers_page_comes_first():
     md = "[News](/news) [Über uns](/ueber-uns) [Kontakt](/kontakt) [Jobs](/jobs)"
     urls = r.find_subpage_urls(HOME, md)
     assert urls[0] == HOME + "/jobs" and len(urls) == 2
+
+
+def test_invalid_api_key_aborts_instead_of_error_leads(fake_web):
+    import pytest
+    from p7_akquise.clients.claude_web_client import ApiKeyError, is_auth_error
+
+    class AuthFailLLM:
+        def generate_json(self, prompt, system_prompt=None):
+            raise RuntimeError("Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}}")
+
+    r = CompanyResearcher(firecrawl_client=fake_web(pages={HOME: TEXT}), llm_client=AuthFailLLM())
+    with pytest.raises(ApiKeyError):
+        r.research_candidate(DiscoveredCandidate(firma="Muster Metallbau AG", domain="muster-metallbau.ch", website=HOME))
+    assert is_auth_error(RuntimeError("invalid x-api-key")) and not is_auth_error(RuntimeError("429 rate limit"))
+
+
+def test_web_client_raises_on_auth_error():
+    import pytest
+    from p7_akquise.clients.claude_web_client import ApiKeyError, ClaudeWebClient
+
+    class Boom:
+        class messages:
+            @staticmethod
+            def create(**_):
+                raise RuntimeError("Error code: 401 - authentication_error: invalid x-api-key")
+
+    c = ClaudeWebClient(api_key="x")
+    c._client = Boom()
+    with pytest.raises(ApiKeyError):
+        c.find_companies("Test", max_items=1)

@@ -29,6 +29,32 @@ WEB_MODEL = os.getenv("CLAUDE_WEB_MODEL", "claude-haiku-4-5-20251001")
 MAX_CONTENT_TOKENS = int(os.getenv("CLAUDE_WEB_MAX_CONTENT_TOKENS", "12000"))
 
 
+class ApiKeyError(RuntimeError):
+    """ANTHROPIC_API_KEY fehlt oder ist ungültig: Der Lauf muss abbrechen statt still leer zu bleiben."""
+
+
+def is_auth_error(exc: BaseException) -> bool:
+    """Erkennt Authentifizierungsfehler der Claude-API (HTTP 401, ungültiger oder widerrufener Key)."""
+    if isinstance(exc, ApiKeyError) or type(exc).__name__ in ("AuthenticationError", "PermissionDeniedError"):
+        return True
+    msg = str(exc).lower()
+    return "invalid x-api-key" in msg or "authentication_error" in msg or "error code: 401" in msg
+
+
+def check_api_key(api_key: str | None = None) -> None:
+    """Prüft den Key vor dem Lauf mit einem kostenlosen Aufruf (Modellliste). Wirft ApiKeyError."""
+    key = api_key or os.getenv("ANTHROPIC_API_KEY")
+    if not key:
+        raise ApiKeyError("ANTHROPIC_API_KEY ist nicht gesetzt.")
+    import anthropic
+    try:
+        anthropic.Anthropic(api_key=key).models.list(limit=1)
+    except Exception as e:
+        if is_auth_error(e):
+            raise ApiKeyError(f"ANTHROPIC_API_KEY ist ungültig oder widerrufen: {e}") from e
+        logger.warning("Key-Prüfung nicht eindeutig (%s); Lauf wird fortgesetzt.", e)
+
+
 def _as_dict(obj: Any) -> Any:
     if hasattr(obj, "model_dump"):
         return obj.model_dump()
@@ -78,6 +104,8 @@ class ClaudeWebClient:
                     resp = self.client.messages.create(**kwargs)
                 return [_as_dict(b) for b in resp.content]
             except Exception as e:
+                if is_auth_error(e):
+                    raise ApiKeyError(f"Claude-API lehnt den Key ab: {e}") from e
                 msg = str(e).lower()
                 if "429" in msg or "rate" in msg or "overloaded" in msg or "529" in msg:
                     time.sleep(5 * (attempt + 1))

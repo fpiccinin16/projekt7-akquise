@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -256,8 +257,20 @@ def main() -> None:
     parser.add_argument("--summary-file", default=None, help="Pfad für eine Markdown-Zusammenfassung (z. B. $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args()
 
-    pipeline = AkquisePipeline(dry_run=args.dry_run, kandidaten_pro_lauf=args.max_kandidaten, import_pro_lauf=args.max_import)
-    result = pipeline.run_weekly()
+    # Ungültiger Key: Lauf als fehlgeschlagen markieren statt «erfolgreich» ohne Ergebnisse
+    from p7_akquise.clients.claude_web_client import ApiKeyError, check_api_key
+    try:
+        if os.getenv("LLM_PROVIDER", "anthropic").lower() == "anthropic" or os.getenv("WEB_PROVIDER", "claude").lower() == "claude":
+            check_api_key()
+        pipeline = AkquisePipeline(dry_run=args.dry_run, kandidaten_pro_lauf=args.max_kandidaten, import_pro_lauf=args.max_import)
+        result = pipeline.run_weekly()
+    except ApiKeyError as e:
+        message = f"Lauf abgebrochen: {e}. Bitte das Secret ANTHROPIC_API_KEY erneuern."
+        print(f"::error::{message}")
+        if args.summary_file:
+            with open(args.summary_file, "a", encoding="utf-8") as fh:
+                fh.write(f"## MobiScan Wochenlauf abgebrochen\n\n{message}\n")
+        sys.exit(2)
 
     if args.summary_file:
         lines = [
