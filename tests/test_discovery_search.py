@@ -12,22 +12,30 @@ from p7_akquise.steps.discover import (
 
 
 def test_combination_branche_x_kanton_counts():
-    """Prüft, ob die Kombination aus Branchen x Kantonen die erwartete Anzahl an Begriffen ergibt."""
-    # Produktion: 9 Branchen x 8 Kantone = 72 Kombinationen + 4 Signal-Suchen = 76 Begriffe
+    """Abacus-Signalsuchen zuerst, danach Branche x Kanton, bei A zusätzlich die Signal-Suchen."""
+    # Produktion: 4 Abacus-Suchbegriffe + 9 Branchen x 8 Kantone + 5 Signal-Suchen = 81 Begriffe
     queries_a = build_search_queries_for_segment("A")
-    assert len(queries_a) == 76
+    assert len(queries_a) == 81
+    assert queries_a[0] == "Produktion Stelle Lagerist Abacus Ostschweiz"
     assert "Maschinenbau KMU St. Gallen" in queries_a
-    assert "Maschinenbau KMU Thurgau" in queries_a
     assert "Feinmechanik KMU Zürich" in queries_a
-    assert "Stellenausschreibung ERP KMU Ostschweiz" in queries_a
-    assert "Nachfolgeregelung KMU Ostschweiz" in queries_a
+    assert "Stelle Lagerist Abacus St. Gallen" in queries_a
 
-    # Handel: 6 Branchen x 8 Kantone = 48 Kombinationen
+    # Handel: 4 Abacus-Suchbegriffe + 6 Branchen x 8 Kantone = 52
     queries_b = build_search_queries_for_segment("B")
-    assert len(queries_b) == 48
-    assert "Grosshandel KMU St. Gallen" in queries_b
+    assert len(queries_b) == 52
+    assert queries_b[0] == "Grosshandel Stelle Lagerlogistiker Abacus"
     assert "technischer Handel KMU Thurgau" in queries_b
-    assert "Ersatzteilhandel KMU Zürich" in queries_b
+
+    # Weitere Branche: 1 Suchbegriff + 3 Branchen x 8 Kantone = 25
+    queries_c = build_search_queries_for_segment("C")
+    assert len(queries_c) == 25 and "Haustechnik KMU Thurgau" in queries_c
+
+
+def test_segment_limits_split_50_35_15():
+    d = CandidateDiscoverer(firecrawl_client=MagicMock(), max_candidates=100)
+    assert d.segment_limits(100) == {"A": 50, "B": 35, "C": 15}
+    assert sum(d.segment_limits(40).values()) == 40
 
 
 def test_rotation_prefers_unused_and_oldest_queries():
@@ -54,7 +62,7 @@ def test_pipeline_limits_and_settings():
 
 def test_discoverer_records_queries_in_store(store, fake_web):
     """Prüft, ob der Discoverer die genutzten Suchbegriffe im ExcelStore (Blatt 'Suchbegriffe') speichert."""
-    web = fake_web(companies={"Maschinenbau KMU St. Gallen": [
+    web = fake_web(companies={"Produktion Stelle Lagerist Abacus Ostschweiz": [
         {"firma": "Test AG", "website": "https://test-ag.ch", "ort": "St. Gallen"}
     ]})
     discoverer = CandidateDiscoverer(firecrawl_client=web, max_candidates=5, store=store)

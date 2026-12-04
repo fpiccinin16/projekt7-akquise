@@ -9,10 +9,12 @@ from p7_akquise.steps.drafts import (
 def test_initial_draft_segments():
     a = generate_initial_draft(Lead(domain="a.ch", firma="Alpha AG", segment="A", kontakt_name="Max Muster", kontakt_rolle="Geschäftsführer"))
     b = generate_initial_draft(Lead(domain="b.ch", firma="Beta AG", segment="B"))
-    assert "Guten Tag Herr Muster" in a and "Produktion" in a
-    assert "Handelsunternehmen" in b and "Guten Tag\n" in b
-    for d in (a, b):
-        assert "projekt7" in d and "Kein Interesse?" in d and len(d.split()) <= 120
+    c = generate_initial_draft(Lead(domain="c.ch", firma="Gamma AG", segment="C", kaufsignal="sucht Magaziner"))
+    assert "Guten Tag Herr Muster" in a and "Materialfluss" in a
+    assert "rüsten" in b and "Guten Tag\n" in b
+    assert "Materialbezüge" in c and "(sucht Magaziner)" in c
+    for d in (a, b, c):
+        assert "MobiScan" in d and "Abacus" in d and "Kein Interesse?" in d and len(d.split()) <= 120
 
 
 def test_followup_weekly_sequence():

@@ -1,35 +1,45 @@
-# Scoring-Modell projekt7 AG – Neukundenakquise Team Produktion und Handel
-# Zielprofil aus dem Interview (LeadRise-Kampagne): Produktions- und Handelsunternehmen,
-# Ost- bzw. Deutschschweiz, deutschsprachig, 20 bis 100 Mitarbeitende,
-# Ansprechperson Geschäftsführung / Inhaber / Leitung Finanzen / Leitung Operations.
-version: "1.0.0"
-gueltig_ab: "2026-11-02"
-freigegeben_durch: "ENTWURF – Freigabe durch projekt7 ausstehend"
+# Scoring-Modell MobiScan AG – KI-Leadgenerator für die Scan-Lösung «SCAN TO ABACUS»
+# Zielprofil (Deep Research Dezember 2026, Abstimmung mit Fabio):
+# - Fokus: Produktions- und Handelsunternehmen; weitere Firmen mit physischem Warenfluss
+#   (z. B. Gewerbe mit Lager oder Werkhof) sind nicht ausgeschlossen, erhalten aber weniger Punkte.
+# - Abacus im Einsatz ist Voraussetzung für Klasse A (MobiScan ist ein reines Abacus-Zusatzprodukt).
+# - Eigenes Lager / Warenfluss, 10–250 Mitarbeitende, Deutschschweiz mit Bonus Ostschweiz.
+# - AbaPoint (Gratis-App von Abacus) im Lager gibt einen Abzug, anderes ERP ist K.o.
+version: "2.0.0"
+gueltig_ab: "2026-12-04"
+freigegeben_durch: "ENTWURF – Freigabe durch MobiScan ausstehend"
 schwellen: { A: 70, B: 50 }
-ko_kriterien: [bestandskunde, wettbewerber, ausserhalb_zielregion]
+# Ohne Beleg für diese Kriterien wird ein Lead höchstens Klasse B (Score bleibt unverändert).
+pflicht_fuer_a: [abacus_im_einsatz]
+ko_kriterien: [bestandskunde, wettbewerber, anderes_erp, ausserhalb_zielregion]
 kriterien:
   fit:
-    segment_produktion_handel: { punkte: 20 }
-    groesse_20_100:            { punkte: 15, min_mitarbeitende: 20, max_mitarbeitende: 100 }
-    region:                    { punkte: { Ostschweiz: 10, Deutschschweiz: 7, andere: 0 } }
-    deutschsprachig:           { punkte: 5 }
+    abacus_im_einsatz:        { punkte: 25 }  # Abacus nachweislich im Einsatz (Stelleninserat, Referenz, Success Story)
+    branche_warenfluss:       { punkte: { Produktion: 15, Handel: 15, Gewerbe: 8, andere: 0 } }
+    eigenes_lager:            { punkte: 15 }  # eigenes Lager, Kommissionierung, Versand, Wareneingang
+    groesse_10_250:           { punkte: 5, min_mitarbeitende: 10, max_mitarbeitende: 250 }
+    region:                   { punkte: { Ostschweiz: 5, Deutschschweiz: 3, andere: 0 } }
   bedarf:
-    erp_signal:                { punkte: 15 }   # ERP-/Software-Ablösung, Stelle ERP/Informatik, veraltete Insellösungen
-    wachstum_signal:           { punkte: 10 }   # Expansion, neuer Standort, Übernahme, Nachfolge, viele offene Stellen
-    prozesskomplexitaet:       { punkte: 10 }   # Lager, Produktion, Varianten, mehrere Standorte, Onlineshop/B2B-Handel
+    lager_logistik_stelle:    { punkte: 10 }  # offene Stelle Lager, Logistik, Magazin, Disposition, Auftragsabwicklung
+    digitalisierung_signal:   { punkte: 10 }  # Papierprozesse, Inventur, Barcode/MDE-Thema, Digitalisierungsprojekt
+    wachstum_signal:          { punkte: 5 }   # neuer Standort, Lagerausbau, Neubau, Übernahme, Expansion
+    abapoint_im_einsatz:      { punkte: -10 } # Abzug: Abacus-eigene Scan-App AbaPoint bereits im Lager
   erreichbarkeit:
-    ansprechperson_zielrolle:  { punkte: 10 }   # GF, Inhaber, Leitung Finanzen, Leitung Operations
-    direkter_kontaktweg:       { punkte: 5 }
+    ansprechperson_zielrolle: { punkte: 5 }   # GF/Inhaber, Leitung Logistik/Lager/Operations, kaufm. Leitung
+    direkter_kontaktweg:      { punkte: 5 }
 labels:
-  segment_produktion_handel: "Produktions- oder Handelsunternehmen"
-  groesse_20_100: "Grösse 20–100 Mitarbeitende"
+  abacus_im_einsatz: "Abacus im Einsatz"
+  branche_warenfluss: "Branche mit Warenfluss (Produktion, Handel, Gewerbe)"
+  eigenes_lager: "eigenes Lager / Warenfluss"
+  groesse_10_250: "Grösse 10–250 Mitarbeitende"
   region: "Zielregion Ost-/Deutschschweiz"
-  deutschsprachig: "deutschsprachig"
-  erp_signal: "ERP-/Software-Signal"
+  lager_logistik_stelle: "offene Stelle Lager/Logistik/Auftragsabwicklung"
+  digitalisierung_signal: "Digitalisierungs- oder Inventursignal"
   wachstum_signal: "Wachstumssignal"
-  prozesskomplexitaet: "komplexe Abläufe (Lager, Produktion, Standorte)"
+  abapoint_im_einsatz: "AbaPoint bereits im Einsatz (Abzug)"
   ansprechperson_zielrolle: "Ansprechperson in Zielrolle"
   direkter_kontaktweg: "direkter Kontaktweg"
-  bestandskunde: "Bestandskunde"
-  wettbewerber: "Wettbewerber"
+  bestandskunde: "Bestandskunde MobiScan"
+  wettbewerber: "Software-/Scan-Anbieter oder Abacus-Partner"
+  anderes_erp: "anderes ERP im Einsatz"
   ausserhalb_zielregion: "ausserhalb Zielregion"

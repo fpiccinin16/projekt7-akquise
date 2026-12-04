@@ -77,10 +77,15 @@ def test_patch_422_validations(store):
     assert r_mail.status_code == 422
     assert "kontakt_email" in r_mail.json()["detail"]
 
-    # Teilscore über Maximum (segment_produktion_handel hat max. 10 Punkte im scoring_model.yaml)
-    r_ts = c.patch(f"/api/leads/{l.lead_id}", json={"felder": {"teilscores": {"segment_produktion_handel": 999}}})
+    # Teilscore über Maximum (branche_warenfluss hat max. 15 Punkte im scoring_model.yaml)
+    r_ts = c.patch(f"/api/leads/{l.lead_id}", json={"felder": {"teilscores": {"branche_warenfluss": 999}}})
     assert r_ts.status_code == 422
     assert "teilscores" in r_ts.json()["detail"]
+
+    # Abzug ausserhalb des erlaubten Bereichs (AbaPoint: -10 bis 0)
+    r_neg = c.patch(f"/api/leads/{l.lead_id}", json={"felder": {"teilscores": {"abapoint_im_einsatz": -20}}})
+    assert r_neg.status_code == 422
+    assert "zwischen -10 und 0" in r_neg.json()["detail"]
 
     # Score direkt geändert ohne Grund
     r_score = c.patch(f"/api/leads/{l.lead_id}", json={"felder": {"score": 85}})
@@ -98,14 +103,13 @@ def test_patch_teilscores_recalculates_score_and_class(store):
     c = client(store)
     l = store.get_lead_by_domain("calc.ch")
 
-    # Setze Teilscores in Summe = 75 (Klasse A ab 70)
+    # Setze Teilscores in Summe = 75 (Klasse A ab 70, Abacus belegt)
     new_ts = {
-        "segment_produktion_handel": 20,
-        "groesse_20_100": 15,
-        "region": 10,
-        "deutschsprachig": 5,
-        "erp_signal": 15,
-        "prozesskomplexitaet": 10,
+        "abacus_im_einsatz": 25,
+        "branche_warenfluss": 15,
+        "eigenes_lager": 15,
+        "lager_logistik_stelle": 10,
+        "digitalisierung_signal": 10,
     }
     res = c.patch(f"/api/leads/{l.lead_id}", json={
         "felder": {"teilscores": new_ts},
@@ -304,7 +308,7 @@ def test_neu_bewerten_preserves_all_357_leads(store):
             status="freigegeben",
             score=80 if i != 42 else 92,
             klasse="A",
-            teilscores={"segment_produktion_handel": 20},
+            teilscores={"branche_warenfluss": 15},
             gesperrte_felder=["firma", "ort", "score", "klasse", "teilscores"] if i == 42 else [],
             score_manuell=True if i == 42 else False,
         )

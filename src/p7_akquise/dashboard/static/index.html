@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>projekt7 Lead-Cockpit</title>
+    <title>MobiScan Lead-Cockpit</title>
     <style>
         :root {
             --brand-navy: #1f2a44;
@@ -579,7 +579,7 @@
     <!-- Header -->
     <header>
         <div class="header-title">
-            <h1>projekt7 <span style="color: var(--brand-accent);">Lead-Cockpit</span></h1>
+            <h1>MobiScan <span style="color: var(--brand-accent);">Lead-Cockpit</span></h1>
             <span class="badge" id="version-badge">v1.0.0</span>
         </div>
         <div class="header-meta">
@@ -642,7 +642,7 @@
             <option value="">Segment: Alle</option>
             <option value="A">Produktion</option>
             <option value="B">Handel</option>
-            <option value="C">andere Branche</option>
+            <option value="C">weitere Branche</option>
         </select>
         <select id="filter-kanal" onchange="loadLeads()">
             <option value="">Herkunft: Alle</option>
@@ -736,7 +736,7 @@
                 .replace(/'/g, '&#039;');
         }
 
-        const SEGMENTE = { A: 'Produktion', B: 'Handel', C: 'andere Branche' };
+        const SEGMENTE = { A: 'Produktion', B: 'Handel', C: 'weitere Branche' };
 
         function formatSegment(seg) {
             return SEGMENTE[String(seg || 'C').trim().toUpperCase()] || seg;
@@ -754,14 +754,16 @@
             kontakt_tel: 'Telefon', historie: 'Historie (Bemerkungen)' };
 
         const DEFAULT_KRITERIEN = [
-            { key: 'segment_produktion_handel', label: 'Produktions- oder Handelsunternehmen', max_punkte: 20 },
-            { key: 'groesse_20_100', label: 'Grösse 20–100 Mitarbeitende', max_punkte: 15 },
-            { key: 'region', label: 'Zielregion Ost-/Deutschschweiz', max_punkte: 10 },
-            { key: 'deutschsprachig', label: 'deutschsprachig', max_punkte: 5 },
-            { key: 'erp_signal', label: 'ERP-/Software-Signal', max_punkte: 15 },
-            { key: 'wachstum_signal', label: 'Wachstumssignal', max_punkte: 10 },
-            { key: 'prozesskomplexitaet', label: 'komplexe Abläufe (Lager, Produktion, Standorte)', max_punkte: 10 },
-            { key: 'ansprechperson_zielrolle', label: 'Ansprechperson in Zielrolle', max_punkte: 10 },
+            { key: 'abacus_im_einsatz', label: 'Abacus im Einsatz', max_punkte: 25 },
+            { key: 'branche_warenfluss', label: 'Branche mit Warenfluss (Produktion, Handel, Gewerbe)', max_punkte: 15 },
+            { key: 'eigenes_lager', label: 'eigenes Lager / Warenfluss', max_punkte: 15 },
+            { key: 'groesse_10_250', label: 'Grösse 10–250 Mitarbeitende', max_punkte: 5 },
+            { key: 'region', label: 'Zielregion Ost-/Deutschschweiz', max_punkte: 5 },
+            { key: 'lager_logistik_stelle', label: 'offene Stelle Lager/Logistik/Auftragsabwicklung', max_punkte: 10 },
+            { key: 'digitalisierung_signal', label: 'Digitalisierungs- oder Inventursignal', max_punkte: 10 },
+            { key: 'wachstum_signal', label: 'Wachstumssignal', max_punkte: 5 },
+            { key: 'abapoint_im_einsatz', label: 'AbaPoint bereits im Einsatz (Abzug)', max_punkte: 0, min_punkte: -10 },
+            { key: 'ansprechperson_zielrolle', label: 'Ansprechperson in Zielrolle', max_punkte: 5 },
             { key: 'direkter_kontaktweg', label: 'direkter Kontaktweg', max_punkte: 5 },
         ];
 
@@ -1159,7 +1161,9 @@
                             <option value="kein Bedarf">kein Bedarf</option>
                             <option value="Bestandskunde">Bestandskunde</option>
                             <option value="Wettbewerber">Wettbewerber</option>
-                            <option value="hat Abacus">hat Abacus</option>
+                            <option value="kein Abacus">kein Abacus</option>
+                            <option value="nutzt AbaPoint">nutzt AbaPoint</option>
+                            <option value="anderes ERP">anderes ERP</option>
                             <option value="Kontakt fehlt">Kontakt fehlt</option>
                             <option value="Sonstiges">Sonstiges</option>
                         </select>
@@ -1223,7 +1227,7 @@
                 actionHtml = `
                 <div class="action-card" style="background: #f0fdf4; border-color: #bbf7d0;">
                     <h3 style="color: #166534;">Termin vereinbart ${renderLock(lead, 'status')}</h3>
-                    <p style="font-size: 13px; color: #15803d;">Die Akquise ist abgeschlossen. Weiter im Sales-Cycle: Bedarfsaufnahme, Offerte, Lead im Abacus Lead Management.</p>
+                    <p style="font-size: 13px; color: #15803d;">Die Akquise ist abgeschlossen. Weiter im Sales-Cycle: Demo, Übergabe an den betreuenden Abacus-Partner, Offerte.</p>
                 </div>`;
             } else if (lead.status === 'kontaktiert' || lead.status === 'nachgefasst_1' || lead.status === 'nachgefasst_2') {
                 const followupDraftHtml = lead.mail_entwurf ? `
@@ -1524,15 +1528,16 @@
             const criteriaInputsHtml = DEFAULT_KRITERIEN.map(crit => {
                 const kDef = katalog[crit.key] || crit;
                 const label = kDef.label || crit.label;
-                const maxP = kDef.max_punkte || crit.max_punkte;
+                const maxP = kDef.max_punkte ?? crit.max_punkte;
+                const minP = kDef.min_punkte ?? crit.min_punkte ?? 0;
                 const val = curTs[crit.key] !== undefined ? curTs[crit.key] : 0;
                 return `
                 <div class="field-group" style="margin-bottom: 8px;">
                     <label style="display: flex; justify-content: space-between;">
                         <span>${esc(label)}</span>
-                        <span style="color: var(--text-muted); font-size: 11px;">Max. ${maxP} Pkt.</span>
+                        <span style="color: var(--text-muted); font-size: 11px;">${minP < 0 ? `Abzug bis ${minP} Pkt.` : `Max. ${maxP} Pkt.`}</span>
                     </label>
-                    <input type="number" min="0" max="${maxP}" class="teilscore-input" data-kriterium="${esc(crit.key)}" data-max="${maxP}" value="${val}" oninput="updateEditScoreLive()">
+                    <input type="number" min="${minP}" max="${maxP}" class="teilscore-input" data-kriterium="${esc(crit.key)}" data-min="${minP}" data-max="${maxP}" value="${val}" oninput="updateEditScoreLive()">
                 </div>
                 `;
             }).join('');
@@ -1602,7 +1607,7 @@
                                 <select id="edit-segment">
                                     <option value="A" ${lead.segment === 'A' ? 'selected' : ''}>Produktion (A)</option>
                                     <option value="B" ${lead.segment === 'B' ? 'selected' : ''}>Handel (B)</option>
-                                    <option value="C" ${lead.segment === 'C' ? 'selected' : ''}>andere Branche (C)</option>
+                                    <option value="C" ${lead.segment === 'C' ? 'selected' : ''}>weitere Branche (C)</option>
                                 </select>
                             </div>
                             <div class="field-group">
@@ -1769,9 +1774,13 @@
             const inputs = document.querySelectorAll('.teilscore-input');
             inputs.forEach(inp => {
                 const max = parseInt(inp.dataset.max || '100', 10);
+                const min = parseInt(inp.dataset.min || '0', 10);
                 let val = parseInt(inp.value, 10);
                 if (isNaN(val)) val = 0;
-                if (val < 0) val = 0;
+                if (val < min) {
+                    val = min;
+                    inp.value = min;
+                }
                 if (val > max) {
                     val = max;
                     inp.value = max;
@@ -1780,10 +1789,14 @@
             });
             const scoreDisplay = document.getElementById('edit-live-score');
             const klasseDisplay = document.getElementById('edit-live-klasse');
+            sum = Math.max(0, Math.min(100, sum));
             if (scoreDisplay) scoreDisplay.innerText = sum;
             let klasse = 'C';
             if (sum >= 70) klasse = 'A';
             else if (sum >= 50) klasse = 'B';
+            // Pflicht für Klasse A: Abacus im Einsatz (wie config/scoring_model.yaml, pflicht_fuer_a)
+            const abacusInp = document.querySelector('.teilscore-input[data-kriterium="abacus_im_einsatz"]');
+            if (klasse === 'A' && abacusInp && (parseInt(abacusInp.value || '0', 10) <= 0)) klasse = 'B';
             if (klasseDisplay) klasseDisplay.innerText = klasse;
 
             const grundGroup = document.getElementById('edit-grund-group');

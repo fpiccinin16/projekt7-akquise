@@ -76,20 +76,20 @@ def verify_evidence(quote: str, raw_pages_text: str) -> bool:
 
 
 def suggest_angebot(segment: str | None, branche: str | None, kaufsignal: str | None) -> str:
-    """Schlägt einen Gesprächseinstieg aus dem projekt7-Angebot vor (fliesst nicht in den Score ein)."""
+    """Schlägt einen Gesprächseinstieg aus dem MobiScan-Angebot vor (fliesst nicht in den Score ein)."""
     text = f"{branche or ''} {kaufsignal or ''}".lower()
-    if any(k in text for k in ("lohn", "personal", "hr ")):
-        return "Abacus Lohn/HR"
-    if any(k in text for k in ("finanz", "buchhaltung", "treuhand")):
-        return "Abacus Finanzen"
+    if any(k in text for k in ("inventur", "bestand", "barcode", "scanner", "mde")):
+        return "MobiScan Lager: Inventur und Bestandsführung per QR-Code"
+    if any(k in text for k in ("rüst", "kommission", "versand", "auftragsabwicklung", "bestellung")):
+        return "MobiScan Rüsten und Bestellungen (Abacus-Auftragsbearbeitung)"
     if segment == "A" or any(k in text for k in ("produktion", "fertigung", "maschinen", "herstell")):
-        return "Abacus ERP mit Produktion/PPS"
+        return "MobiScan Lager (Materialfluss Produktion); später Produktionsplanung"
     if segment == "B" or any(k in text for k in ("handel", "lager", "shop", "vertrieb")):
-        return "Abacus Auftragsbearbeitung und Lager"
-    return "Abacus ERP (Erstgespräch)"
+        return "MobiScan Rüsten und Lager (Wareneingang, -ausgang, Inventur)"
+    return "MobiScan Lager-Module (Erstgespräch)"
 
 
-SEGMENT_MAP = {"produktion": "A", "handel": "B"}
+SEGMENT_MAP = {"produktion": "A", "handel": "B", "gewerbe": "C"}
 
 
 def segment_from_text(value: str | None) -> str:
@@ -127,7 +127,7 @@ class CompanyResearcher:
         if path.exists():
             with open(path, "r", encoding="utf-8") as f:
                 return f.read()
-        return "Du bist ein präziser Recherche-Assistent für die Lead-Bewertung der projekt7 AG."
+        return "Du bist ein präziser Recherche-Assistent für die Lead-Bewertung der MobiScan AG."
 
     def find_subpage_urls(self, base_url: str, markdown: str) -> list[str]:
         """Extrahiert relevante interne Unterseiten aus dem Startseiten-Markdown."""
@@ -162,7 +162,10 @@ class CompanyResearcher:
                     elif cat not in categorized:
                         categorized[cat] = full_url
 
-        for url in categorized.values():
+        # MobiScan: Abacus-Hinweise stehen meist in Stelleninseraten -> Karriere-Seite zuerst
+        prioritaet = ["karriere", "team", "about", "impressum", "news"]
+        ordered = [categorized[c] for c in prioritaet if c in categorized]
+        for url in ordered:
             if url not in subpages and url != base_url:
                 subpages.append(url)
             if len(subpages) >= self.max_pages - 1:
@@ -316,7 +319,7 @@ SEITENTEXTE:
         scoring_res = self.scoring_engine.score_lead(verified_criteria, ko_flags=ko_flags)
 
         # 6. Stammdaten ergänzen (Importwerte haben Vorrang)
-        seg_crit = next((c for c in verified_criteria if c.kriterium == "segment_produktion_handel" and c.erfuellt), None)
+        seg_crit = next((c for c in verified_criteria if c.kriterium == "branche_warenfluss" and c.erfuellt), None)
         segment = segment_from_text((seg_crit.wert if seg_crit else None) or extracted_data.get("segment"))
 
         def keep(current: Any, new: Any) -> Any:

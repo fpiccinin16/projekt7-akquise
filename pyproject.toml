@@ -1,7 +1,7 @@
 [project]
 name = "projekt7-akquise"
 version = "0.1.0"
-description = "KI-gestützte Leadgenerierung und Scoring für projekt7 AG (Team Produktion und Handel)"
+description = "KI-gestützte Leadgenerierung und Scoring für MobiScan AG (Abacus-KMU mit Warenfluss)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

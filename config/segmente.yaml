@@ -1,24 +1,33 @@
-# Segmentdefinitionen projekt7 – Team Produktion und Handel
+# Segmentdefinitionen MobiScan – Abacus-KMU mit physischem Warenfluss
+# Fokus: A Produktion und B Handel. C (weitere Branchen mit Lager/Werkhof) ist nicht ausgeschlossen,
+# wird mit kleinem Anteil gesucht und erhält im Scoring weniger Punkte.
 segmente:
   A:
     name: "Produktion"
-    beschreibung: "Produzierende KMU (Fertigung, Maschinenbau, Lebensmittel, Bau-Zulieferer)"
-    zielrollen: ["Geschäftsführer", "Inhaber", "Leiter Finanzen", "Leiter Operations"]
+    beschreibung: "Produzierende KMU mit Lager und Materialfluss (Fertigung, Maschinenbau, Lebensmittel, Bau-Zulieferer)"
+    zielrollen: ["Geschäftsführer", "Inhaber", "Leiter Logistik", "Leiter Operations", "Leiter Produktion", "Kaufmännischer Leiter"]
+    anteil_websuche: 0.5
     branchen:
       - "Maschinenbau"
       - "Metallbau"
       - "Kunststofftechnik"
       - "Elektrotechnik"
-      - "Lebensmittel"
+      - "Lebensmittelproduktion"
       - "Holzverarbeitung"
       - "Medizintechnik"
       - "Verpackung"
       - "Feinmechanik"
-    suchbegriffe: []
+    # Abacus-Signale zuerst: Firmen, die Abacus in Stelleninseraten oder Referenzen nennen
+    suchbegriffe:
+      - "Produktion Stelle Lagerist Abacus Ostschweiz"
+      - "Stellenangebot Sachbearbeiter Auftragsabwicklung Abacus Produktion"
+      - "Abacus Success Story Auftragsbearbeitung Produktion"
+      - "Abacus Referenz Produktionsbetrieb Ostschweiz"
   B:
     name: "Handel"
-    beschreibung: "Gross- und Fachhandel, B2B-Handel, Import/Export"
-    zielrollen: ["Geschäftsführer", "Inhaber", "Leiter Finanzen", "Leiter Operations"]
+    beschreibung: "Gross- und Fachhandel, B2B-Handel, Import/Export mit eigenem Lager"
+    zielrollen: ["Geschäftsführer", "Inhaber", "Leiter Logistik", "Leiter Operations", "Kaufmännischer Leiter"]
+    anteil_websuche: 0.35
     branchen:
       - "Grosshandel"
       - "Fachhandel"
@@ -26,22 +35,33 @@ segmente:
       - "Baustoffhandel"
       - "Import Export"
       - "Ersatzteilhandel"
-    suchbegriffe: []
+    suchbegriffe:
+      - "Grosshandel Stelle Lagerlogistiker Abacus"
+      - "Stellenangebot Disponent Abacus Handel Ostschweiz"
+      - "Abacus Success Story Handel Lager"
+      - "Abacus Referenz Grosshandel"
   C:
-    name: "Andere Branche"
-    beschreibung: "Nicht Zielsegment (z. B. reine Dienstleister) – nur aus importierten Listen"
-    zielrollen: []
-    suchbegriffe: []
+    name: "Weitere Branche"
+    beschreibung: "Weitere Firmen mit physischem Warenfluss (Gewerbe mit Lager oder Werkhof). Nicht ausgeschlossen, weniger Punkte."
+    zielrollen: ["Geschäftsführer", "Inhaber", "Leiter Logistik", "Leiter Werkhof"]
+    anteil_websuche: 0.15
+    branchen:
+      - "Haustechnik"
+      - "Elektroinstallation"
+      - "Sanitär Heizung"
+    suchbegriffe:
+      - "Haustechnik Magaziner Abacus Stelle"
 
 # Kantone für die Kombination Branche × Kanton (SG, TG, AR, AI, GR, GL, SH, ZH)
 kantone_suche: ["SG", "TG", "AR", "AI", "GR", "GL", "SH", "ZH"]
 
-# Zusätzliche Signal-Suchen
+# Zusätzliche Signal-Suchen (werden Segment A zugeordnet; das Segment bestimmt danach die Recherche)
 signal_suchen:
-  - "Stellenausschreibung ERP KMU Ostschweiz"
-  - "neuer Standort Produktion Ostschweiz"
-  - "Nachfolgeregelung KMU Ostschweiz"
-  - "Firmenübernahme Ostschweiz"
+  - "Stelle Lagerist Abacus St. Gallen"
+  - "Stelle Lagerist Abacus Thurgau"
+  - "Inserat Logistiker Abacus-Kenntnisse"
+  - "neues Lager Ostschweiz KMU"
+  - "Lagererweiterung Neubau Ostschweiz"
 
 # Kantone der Zielregion (für Prompt und Regionszuordnung)
 region:

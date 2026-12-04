@@ -3,7 +3,7 @@ import sys
 
 
 def setup_logging(level: str = "INFO") -> logging.Logger:
-    """Konfiguriert ein einheitliches Logging für die projekt7 Akquise-Pipeline."""
+    """Konfiguriert ein einheitliches Logging für die MobiScan Akquise-Pipeline."""
     numeric_level = getattr(logging, level.upper(), logging.INFO)
 
     logger = logging.getLogger("p7_akquise")

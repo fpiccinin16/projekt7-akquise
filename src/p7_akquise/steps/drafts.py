@@ -1,9 +1,11 @@
-"""Schritt C12–C14: Kontaktmail-Entwürfe und Nachfass-Tracking für projekt7.
+"""Schritt C12–C14: Kontaktmail-Entwürfe und Nachfass-Tracking für MobiScan.
 
 Grundsätze:
-- Kein automatischer E-Mail-Versand (UWG Art. 3 Abs. 1 lit. o). Der Key Account Manager sendet selbst.
-- Sequenz wie im Interview (LeadRise): Erstmail, Nachfass 1 nach einer Woche, Nachfass 2 eine Woche später.
-- Personalisierung nach Segment (A: Produktion, B: Handel) und stärkstem Signal.
+- Kein automatischer E-Mail-Versand (UWG Art. 3 Abs. 1 lit. o). Der Vertrieb sendet selbst.
+- Sequenz: Erstmail, Nachfass 1 nach einer Woche, Nachfass 2 eine Woche später.
+- Personalisierung nach Segment (A: Produktion, B: Handel, C: weitere Branche) und stärkstem Signal.
+- Kernaussagen: Scannen per QR-Code direkt in Abacus, Cloud ohne Installation,
+  Einführung über den bestehenden Abacus-Partner.
 - Maximal 120 Wörter für die Erstmail, 80 Wörter für Nachfass-Mails, immer mit Abmeldehinweis.
 """
 
@@ -21,7 +23,7 @@ from p7_akquise.storage.base import LeadStore
 logger = logging.getLogger("p7_akquise.drafts")
 
 OPT_OUT_NOTE = "Kein Interesse? Eine kurze Rückmeldung genügt, und ich melde mich nicht mehr."
-ABSENDER = "Key Account Manager Produktion und Handel\nprojekt7 AG"
+ABSENDER = "Vertrieb MobiScan\nMobiScan AG, Wittenbach"
 
 
 def add_workdays(start_date: date, workdays: int = 5) -> date:
@@ -83,23 +85,30 @@ def _signal_satz(lead: Lead) -> str:
 def generate_initial_draft(lead: Lead) -> str:
     """Erzeugt einen zielgruppengerechten Erstansprache-Entwurf (max. 120 Wörter)."""
     salutation = _build_salutation(lead)
-    if lead.segment == "B":
-        betreff = f"Auftragsabwicklung und Lager bei {lead.firma}"
+    if lead.segment == "A":
+        betreff = f"Materialfluss in Abacus scannen bei {lead.firma}"
         nutzen = (
-            "Wir unterstützen Handelsunternehmen dabei, Einkauf, Lager, Auftragsabwicklung und Finanzen "
-            "in einer durchgängigen Abacus-Lösung zu führen, statt in Excel und Insellösungen."
+            "Mit MobiScan buchen Ihre Mitarbeitenden Wareneingang, Materialentnahme, Umbuchungen und Inventur "
+            "per QR-Code direkt in Abacus, ohne Papierlisten und Abtippen."
+        )
+    elif lead.segment == "B":
+        betreff = f"Rüsten und Lager direkt in Abacus bei {lead.firma}"
+        nutzen = (
+            "Mit MobiScan rüsten Ihre Mitarbeitenden Aufträge per QR-Code und buchen Wareneingang, "
+            "Warenausgang und Inventur direkt in Abacus, ohne Papierlisten und Abtippen."
         )
     else:
-        betreff = f"Produktion, Lager und Finanzen bei {lead.firma}"
+        betreff = f"Lager und Material direkt in Abacus bei {lead.firma}"
         nutzen = (
-            "Wir unterstützen produzierende KMU dabei, Auftrag, Produktion, Lager und Finanzen "
-            "in einer durchgängigen Abacus-Lösung abzubilden und so effizienter zu werden."
+            "Mit MobiScan erfassen Ihre Mitarbeitenden Materialbezüge, Lagerbewegungen und Inventur "
+            "per QR-Code direkt in Abacus, ohne Papierlisten und Abtippen."
         )
 
     body = (
         f"{salutation}\n\n"
-        f"{_signal_satz(lead)}Wir sind die projekt7 AG, Abacus-Partner aus der Ostschweiz. {nutzen}\n\n"
-        f"Gerne würde ich Ihnen in einem kurzen persönlichen Gespräch zeigen, wie das bei Ihnen aussehen könnte. "
+        f"{_signal_satz(lead)}{nutzen} Die Cloud-Lösung braucht keine eigene Installation "
+        f"und wird über Ihren Abacus-Partner eingeführt.\n\n"
+        f"Gerne zeige ich Ihnen in 20 Minuten, wie das in Ihrem Lager aussehen könnte. "
         f"Passt Ihnen ein Termin in den nächsten zwei Wochen?\n\n"
         f"Freundliche Grüsse\n{ABSENDER}\n\n---\n{OPT_OUT_NOTE}"
     )
@@ -113,21 +122,21 @@ def generate_followup_draft(lead: Lead, step: int) -> str:
     """Erzeugt einen kurzen Nachfass-Entwurf (Stufe 1 oder 2, max. 80 Wörter)."""
     salutation = _build_salutation(lead)
     if step == 1:
-        betreff = f"Re: Abläufe bei {lead.firma}"
+        betreff = f"Re: Lager und Abacus bei {lead.firma}"
         body = (
             f"{salutation}\n\n"
-            f"ich komme kurz auf meine Nachricht von letzter Woche zurück. "
-            f"Ist das Thema durchgängige Abläufe von Auftrag bis Buchhaltung für Sie aktuell?\n\n"
-            f"Ein Gespräch von 20 Minuten genügt, um zu sehen, ob es passt.\n\n"
+            f"Ich komme kurz auf meine Nachricht von letzter Woche zurück. "
+            f"Wie erfassen Sie heute Wareneingang, Rüsten und Inventur: auf Papier oder bereits mobil?\n\n"
+            f"Ein Gespräch von 20 Minuten genügt, um zu sehen, ob MobiScan passt.\n\n"
             f"Freundliche Grüsse\n{ABSENDER}\n\n---\n{OPT_OUT_NOTE}"
         )
     else:
-        betreff = f"Re: Abläufe bei {lead.firma} – letzte Nachricht"
+        betreff = f"Re: Lager und Abacus bei {lead.firma} – letzte Nachricht"
         body = (
             f"{salutation}\n\n"
-            f"da ich nichts von Ihnen gehört habe, ist das Thema im Moment wohl nicht aktuell. Das ist völlig in Ordnung, "
+            f"Da ich nichts von Ihnen gehört habe, ist das Thema im Moment wohl nicht aktuell. Das ist völlig in Ordnung, "
             f"ich melde mich deshalb nicht mehr.\n\n"
-            f"Falls es später spannend wird, freue ich mich über eine kurze Nachricht.\n\n"
+            f"Falls es später spannend wird, etwa vor der nächsten Inventur, freue ich mich über eine kurze Nachricht.\n\n"
             f"Freundliche Grüsse\n{ABSENDER}\n\n---\n{OPT_OUT_NOTE}"
         )
     return f"Betreff: {betreff}\n\n{body}"

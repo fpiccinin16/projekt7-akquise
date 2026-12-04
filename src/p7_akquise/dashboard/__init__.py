@@ -1,1 +1,1 @@
-"""projekt7 Lead-Cockpit (Backend und Frontend)."""
+"""MobiScan Lead-Cockpit (Backend und Frontend)."""

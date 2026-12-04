@@ -23,9 +23,9 @@ def test_manual_fields_protected(store):
 
 def test_feedback_reject_and_remove(store):
     store.upsert_lead(Lead(domain="a.ch", firma="A", status="zur Prüfung", klasse="A", score=80))
-    store.update_feedback("a.ch", "nein", verwerfungsgrund="hat Abacus")
+    store.update_feedback("a.ch", "nein", verwerfungsgrund="kein Abacus")
     assert store.get_lead_by_domain("a.ch").status == "verworfen"
-    assert store.get_rejected_leads()[0].grund == "hat Abacus"
+    assert store.get_rejected_leads()[0].grund == "kein Abacus"
     lead = store.get_lead_by_domain("a.ch")
     assert store.remove_lead(lead.lead_id) and store.get_all_leads() == []
 

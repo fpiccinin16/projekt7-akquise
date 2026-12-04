@@ -13,11 +13,11 @@ def test_weekly_run_imports_and_web(store, fake_web, fake_llm):
                            status="zu bewerten", quelle_kanal="Adressliste"))
     web = fake_web(
         pages={HOME: TEXT, NEU: NEU_TEXT},
-        companies={"Grosshandel KMU St. Gallen": [{"firma": "Neu Handel AG", "website": NEU, "ort": "Wil"},
+        companies={"Grosshandel Stelle Lagerlogistiker Abacus": [{"firma": "Neu Handel AG", "website": NEU, "ort": "Wil"},
                                                   {"firma": "Verzeichnis", "website": "https://www.local.ch/x"}]},
     )
     neu_answer = {"firma": "Neu Handel AG", "segment": "Handel", "kriterien": [
-        {"kriterium": "segment_produktion_handel", "erfuellt": True, "wert": "Handel",
+        {"kriterium": "branche_warenfluss", "erfuellt": True, "wert": "Handel",
          "belege": [{"zitat": "Grosshandel in Wil", "url": NEU}]}]}
     llm = fake_llm(by_domain={"muster-metallbau.ch": llm_answer(), "neu-handel.ch": neu_answer})
     p = AkquisePipeline(store=store, firecrawl_client=web, llm_client=llm, kandidaten_pro_lauf=5, import_pro_lauf=10)

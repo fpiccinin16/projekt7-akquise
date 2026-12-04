@@ -1,10 +1,10 @@
-"""Orchestrierung der projekt7 KI-Akquise Pipeline.
+"""Orchestrierung der MobiScan KI-Akquise Pipeline.
 
 Ablauf eines Laufs:
  1. Rückmeldungen des Key Account Managers verarbeiten (Freigabe / Verwerfen)
  1b. Mail-Entwürfe und Nachfass-Fristen (Erstmail, Nachfass 1 und 2 im Wochentakt)
  2. Importierte Adressen («zu bewerten») recherchieren und neu bewerten
- 3. Neue Zielfirmen per KI-Websuche finden (Produktion und Handel)
+ 3. Neue Zielfirmen per KI-Websuche finden (Abacus-KMU: Produktion, Handel, weitere)
  4. Abgleich gegen Bestand, Ausschlussliste und Verworfen
  5./6. Recherche, Belegprüfung und deterministisches Scoring
  7. Speichern und Protokoll
@@ -37,7 +37,7 @@ logger = setup_logging()
 
 
 class AkquisePipeline:
-    """Haupt-Pipeline der wöchentlichen Lead-Akquise für projekt7."""
+    """Haupt-Pipeline der wöchentlichen Lead-Akquise für MobiScan."""
 
     def __init__(
         self,
@@ -51,7 +51,7 @@ class AkquisePipeline:
         a_leads_pro_woche: int | None = None,
     ) -> None:
         self.dry_run = dry_run
-        self.store = store or ExcelStore(setting("storage", "excel_path", "data/projekt7_Leads.xlsx"))
+        self.store = store or ExcelStore(setting("storage", "excel_path", "data/MobiScan_Leads.xlsx"))
         if firecrawl_client is None:
             from p7_akquise.clients.claude_web_client import get_default_web_client
             firecrawl_client = get_default_web_client()
@@ -152,7 +152,7 @@ class AkquisePipeline:
     def run_weekly(self, reference_date: date | str | None = None) -> dict[str, Any]:
         lauf_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{str(uuid.uuid4())[:8]}"
         ref_date = reference_date or date.today()
-        logger.info("=== Starte projekt7 Wochenlauf [%s] (Dry-Run: %s) ===", lauf_id, self.dry_run)
+        logger.info("=== Starte MobiScan Wochenlauf [%s] (Dry-Run: %s) ===", lauf_id, self.dry_run)
 
         fb_stats, pending_clarifications = self.process_advisor_feedback()
 
@@ -225,11 +225,11 @@ class AkquisePipeline:
         )
         send_digest_email(
             html_content=digest_html,
-            subject=f"projekt7 KI-Akquise: {len(buckets['A'])} neue A-Leads ({lauf_id})",
+            subject=f"MobiScan KI-Akquise: {len(buckets['A'])} neue A-Leads ({lauf_id})",
             dry_run=self.dry_run,
         )
 
-        logger.info("=== projekt7 Wochenlauf [%s] abgeschlossen ===", lauf_id)
+        logger.info("=== MobiScan Wochenlauf [%s] abgeschlossen ===", lauf_id)
         return {
             "lauf_id": lauf_id,
             "dry_run": self.dry_run,
@@ -249,7 +249,7 @@ class AkquisePipeline:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="projekt7 KI-Akquise Wochenlauf")
+    parser = argparse.ArgumentParser(description="MobiScan KI-Akquise Wochenlauf")
     parser.add_argument("--dry-run", action="store_true", help="Nichts schreiben, nichts senden")
     parser.add_argument("--max-kandidaten", type=int, default=None, help="Max. neue Firmen aus der Websuche (0 = keine Websuche)")
     parser.add_argument("--max-import", type=int, default=None, help="Max. importierte Adressen, die in diesem Lauf bewertet werden")
@@ -261,7 +261,7 @@ def main() -> None:
 
     if args.summary_file:
         lines = [
-            f"## projekt7 Wochenlauf {result.get('lauf_id', '')}",
+            f"## MobiScan Wochenlauf {result.get('lauf_id', '')}",
             "",
             f"- Dry-Run: **{result.get('dry_run')}**",
             f"- Importierte Adressen bewertet: {result.get('import_bewertet')}",

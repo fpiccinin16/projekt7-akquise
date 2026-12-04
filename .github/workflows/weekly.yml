@@ -1,4 +1,4 @@
-name: projekt7 Lead-Pipeline
+name: MobiScan Lead-Pipeline
 
 on:
   schedule:
@@ -40,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
 
-      - name: projekt7 Pipeline ausführen
+      - name: MobiScan Pipeline ausführen
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LLM_PROVIDER: anthropic
@@ -73,10 +73,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: projekt7-lauf-${{ github.run_number }}
+          name: mobiscan-lauf-${{ github.run_number }}
           path: |
             pipeline.log
-            data/projekt7_Leads.xlsx
-            /tmp/projekt7_Leads.xlsx
+            data/MobiScan_Leads.xlsx
+            /tmp/MobiScan_Leads.xlsx
           if-no-files-found: ignore
           retention-days: 14

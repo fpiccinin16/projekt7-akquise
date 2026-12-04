@@ -1,7 +1,8 @@
-"""Schritt C3: Suche nach neuen Zielfirmen (Produktion und Handel) per KI-Websuche.
+"""Schritt C3: Suche nach neuen Zielfirmen für MobiScan (Abacus-KMU mit Warenfluss) per KI-Websuche.
 
 Grundsätze:
-- Suchbegriffe pro Segment aus config/segmente.yaml (A: Produktion, B: Handel).
+- Suchbegriffe pro Segment aus config/segmente.yaml (A: Produktion, B: Handel, C: weitere Branche).
+- Abacus-Signalsuchen (Stelleninserate, Success Stories) kommen vor Branche × Kanton.
 - Claude liest die Suchergebnisse und nennt konkrete Firmen mit offizieller Website,
   keine Verzeichnisse, Jobportale oder Medien.
 - Normalisierung aller Domains, Dubletten-Ausschluss und striktes Limit pro Lauf.
@@ -68,16 +69,18 @@ def build_search_queries_for_segment(segment: str, config: dict[str, Any] | None
     kantone = data.get("kantone_suche") or ["SG", "TG", "AR", "AI", "GR", "GL", "SH", "ZH"]
 
     queries: list[str] = []
-    # 1. Systematische Kombination Branche × Kanton
-    for b in branchen:
-        for k in kantone:
-            k_name = KANTONE_NAMEN.get(k, k)
-            queries.append(f"{b} KMU {k_name}")
-
-    # 2. Fixe Suchbegriffe aus segmente.yaml (falls vorhanden) ergänzen
+    # 1. Fixe Suchbegriffe aus segmente.yaml zuerst (MobiScan: Abacus-Signale haben Vorrang)
     for q in seg_conf.get("suchbegriffe") or []:
         if q not in queries:
             queries.append(q)
+
+    # 2. Systematische Kombination Branche × Kanton
+    for b in branchen:
+        for k in kantone:
+            k_name = KANTONE_NAMEN.get(k, k)
+            q = f"{b} KMU {k_name}"
+            if q not in queries:
+                queries.append(q)
 
     # 3. Signal-Suchen ergänzen (z. B. bei Segment A)
     if segment == "A":
@@ -164,16 +167,38 @@ class CandidateDiscoverer:
             candidates.extend(self._from_query(q, segment, limit=20))
         return candidates
 
+    def segment_limits(self, limit: int) -> dict[str, int]:
+        """Teilt das Kandidatenlimit nach `anteil_websuche` je Segment auf (Standard 50/35/15)."""
+        seg_conf = load_segmente_config()
+        defaults = {"A": 0.5, "B": 0.35, "C": 0.15}
+        anteile = {
+            k: float((seg_conf.get(k) or {}).get("anteil_websuche", defaults[k]))
+            for k in ("A", "B", "C")
+            if (seg_conf.get(k) or {}).get("branchen") or (seg_conf.get(k) or {}).get("suchbegriffe") or k in ("A", "B")
+        }
+        total = sum(anteile.values()) or 1.0
+        limits: dict[str, int] = {}
+        rest = limit
+        keys = list(anteile)
+        for i, k in enumerate(keys):
+            if i == len(keys) - 1:
+                limits[k] = max(0, rest)
+            else:
+                limits[k] = max(1, int(round(limit * anteile[k] / total)))
+                rest -= limits[k]
+        return limits
+
     def discover_all(self, max_candidates: int | None = None) -> DiscoveryResult:
-        """Sucht in beiden Zielsegmenten (ca. 60 % Produktion, 40 % Handel) und dedupliziert."""
+        """Sucht in den Segmenten (Standard 50 % Produktion, 35 % Handel, 15 % weitere) und dedupliziert."""
         limit = max_candidates if max_candidates is not None else self.max_candidates
         if limit <= 0:
             return DiscoveryResult()
-        limit_a = max(1, int(round(limit * 0.6)))
-        limit_b = max(1, limit - limit_a)
 
         self.executed_queries = []
-        all_raw = self.discover_segment("A", limit_a) + self.discover_segment("B", limit_b)
+        all_raw: list[DiscoveredCandidate] = []
+        for seg, seg_limit in self.segment_limits(limit).items():
+            if seg_limit > 0:
+                all_raw += self.discover_segment(seg, seg_limit)
         seen: set[str] = set()
         unique: list[DiscoveredCandidate] = []
         stats: dict[str, int] = {"A": 0, "B": 0, "C": 0}

@@ -1,11 +1,14 @@
-"""Deterministisches Scoring-Modell für projekt7 Leads (Schritt C6).
+"""Deterministisches Scoring-Modell für MobiScan Leads (Schritt C6).
 
 Grundsätze:
 1. Die KI extrahiert, eine feste Regel rechnet deterministisch in Python.
 2. Kein Beleg, keine Punkte: Jedes Kriterium braucht ein Zitat und eine URL, sonst 0 Punkte.
 3. Ein K.o.-Kriterium führt unmittelbar zu Score 0 und Klasse C.
 4. Schwellenwerte aus config/scoring_model.yaml steuern die Klassen A / B / C.
-5. Die Modellversion wird mit jedem Score protokolliert (ISO 9001, 7.5).
+   Kriterien unter `pflicht_fuer_a` (z. B. Abacus im Einsatz) müssen für Klasse A belegt sein,
+   sonst wird der Lead höchstens Klasse B.
+5. Negative Punkte (z. B. AbaPoint bereits im Einsatz) werden als Abzug verrechnet.
+6. Die Modellversion wird mit jedem Score protokolliert (ISO 9001, 7.5).
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ class ScoringResult(BaseModel):
     begruendung: str
     is_ko: bool = False
     ko_kriterien_getriggert: list[str] = Field(default_factory=list)
+    pflicht_fehlt: list[str] = Field(default_factory=list)
     modell_version: str
 
 
@@ -48,7 +52,7 @@ def load_scoring_model(path: str | Path | None = None) -> ScoringModelConfig:
 
 
 class ScoringEngine:
-    """Deterministische Scoring-Engine nach Vorgaben von projekt7."""
+    """Deterministische Scoring-Engine nach Vorgaben von MobiScan."""
 
     def __init__(self, config: ScoringModelConfig | None = None, config_path: str | Path | None = None) -> None:
         if config is not None:
@@ -59,6 +63,7 @@ class ScoringEngine:
         self.version = self.config.version
         self.schwellen = self.config.schwellen  # z. B. {"A": 70, "B": 50}
         self.ko_kriterien = set(self.config.ko_kriterien)
+        self.pflicht_fuer_a = list(self.config.pflicht_fuer_a or [])
         self.labels = self.config.labels or {}
 
     @staticmethod
@@ -86,6 +91,14 @@ class ScoringEngine:
             return "B"
         else:
             return "C"
+
+    def class_for_teilscores(self, teilscores: dict[str, int]) -> tuple[int, LeadKlasse]:
+        """Score und Klasse aus (manuell geänderten) Teilscores, inkl. Pflichtkriterien für Klasse A."""
+        score = max(0, min(100, sum(int(v) for v in teilscores.values())))
+        klasse = self.determine_class(score)
+        if klasse == "A" and any(int(teilscores.get(k, 0)) <= 0 for k in self.pflicht_fuer_a):
+            klasse = "B"
+        return score, klasse
 
     def score_lead(
         self,
@@ -143,6 +156,7 @@ class ScoringEngine:
 
         total_score = 0
         erfuellte_highlights: list[str] = []
+        abzuege: list[str] = []
         fehlende_kriterien: list[str] = []
 
         for crit_name, crit_def in cfg_kriterien.items():
@@ -173,10 +187,17 @@ class ScoringEngine:
             total_score += points
             if points > 0:
                 erfuellte_highlights.append(crit_name)
+            elif points < 0:
+                abzuege.append(crit_name)
 
         # Deckelung auf 0-100 Punkte
         final_score = max(0, min(100, total_score))
         klasse = self.determine_class(final_score)
+
+        # Pflichtkriterien für Klasse A (z. B. Abacus im Einsatz)
+        pflicht_fehlt = [k for k in self.pflicht_fuer_a if teilscores.get(k, 0) <= 0]
+        if klasse == "A" and pflicht_fehlt:
+            klasse = "B"
 
         # 4. Deterministische Begründung generieren (ohne LLM)
         begruendung = self._build_begruendung(
@@ -185,6 +206,8 @@ class ScoringEngine:
             teilscores=teilscores,
             erfuellte=erfuellte_highlights,
             fehlende=fehlende_kriterien,
+            abzuege=abzuege,
+            pflicht_fehlt=pflicht_fehlt,
         )
 
         return ScoringResult(
@@ -194,6 +217,7 @@ class ScoringEngine:
             begruendung=begruendung,
             is_ko=False,
             ko_kriterien_getriggert=[],
+            pflicht_fehlt=pflicht_fehlt,
             modell_version=self.version,
         )
 
@@ -204,6 +228,8 @@ class ScoringEngine:
         teilscores: dict[str, int],
         erfuellte: list[str],
         fehlende: list[str],
+        abzuege: list[str] | None = None,
+        pflicht_fehlt: list[str] | None = None,
     ) -> str:
         """Erzeugt 2-3 prägnante Sätze auf Deutsch zur Begründung des Scores."""
         labels = self.labels
@@ -221,9 +247,17 @@ class ScoringEngine:
         else:
             satz2 = "Es konnten keine verifizierten Kriterien belegt werden."
 
+        if abzuege:
+            satz2 += f" Abzug: {', '.join(labels.get(k, k) for k in abzuege)}."
+
         # Satz 3: Potenzial / Lücken
         if klasse == "A":
-            satz3 = "Hohe Passung zum Zielprofil Produktion und Handel; Prüfung durch den Key Account Manager empfohlen."
+            satz3 = "Hohe Passung zum MobiScan-Zielprofil (Abacus, Warenfluss); Prüfung durch den Vertrieb empfohlen."
+        elif klasse == "B" and pflicht_fehlt and score >= self.schwellen.get("A", 70):
+            satz3 = (
+                f"Klasse A erst mit Beleg für: {', '.join(labels.get(k, k) for k in pflicht_fehlt)}. "
+                "Bitte Abacus-Einsatz prüfen (z. B. Stelleninserate, betreuender Abacus-Partner)."
+            )
         elif klasse == "B":
             if top_luecken:
                 satz3 = f"Solider Kandidat für Wiedervorlage; Optimierungspotenzial bei: {', '.join(top_luecken[:2])}."

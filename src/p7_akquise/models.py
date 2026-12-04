@@ -1,4 +1,4 @@
-"""Pydantic v2 Datenmodelle für die projekt7 KI-Akquise Pipeline."""
+"""Pydantic v2 Datenmodelle für den MobiScan KI-Leadgenerator."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ LeadStatus = Literal[
 ]
 
 LeadKlasse = Literal["A", "B", "C"]
-# A = Produktion, B = Handel, C = andere Branche (nicht Zielsegment)
+# A = Produktion, B = Handel, C = weitere Branche (z. B. Gewerbe mit Lager; nicht ausgeschlossen, weniger Punkte)
 LeadSegment = Literal["A", "B", "C"]
 
 KANAL_IMPORT = "Adressliste"
@@ -140,7 +140,7 @@ class Lead(BaseModel):
     teilscores: dict[str, int] = Field(default_factory=dict)
     begruendung: str = ""
     quellen: list[str] = Field(default_factory=list)
-    modell_version: str = "1.0.0"
+    modell_version: str = "2.0.0"
     quelle_kanal: str = KANAL_WEB
     import_datei: str | None = None
     historie: str | None = Field(default=None, description="Frühere Kontakthistorie aus der importierten Liste (nur Info)")
@@ -190,7 +190,7 @@ class ProtocolEntry(BaseModel):
     """Eintrag im Protokollblatt (Blatt Protokoll)."""
     lauf_id: str
     datum: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    modell_version: str = "1.0.0"
+    modell_version: str = "2.0.0"
     anzahl_kandidaten: int = 0
     anzahl_import_bewertet: int = 0
     duplikate: int = 0
@@ -233,5 +233,6 @@ class ScoringModelConfig(BaseModel):
     freigegeben_durch: str
     schwellen: dict[str, int]
     ko_kriterien: list[str]
+    pflicht_fuer_a: list[str] = Field(default_factory=list, description="Ohne Beleg höchstens Klasse B")
     kriterien: dict[str, Any]
     labels: dict[str, str] = Field(default_factory=dict)

@@ -1,6 +1,6 @@
 """Lead-Datei aus einer früheren Version im Vercel-Blob-Speicher wiederherstellen.
 
-Der Speicher behält die letzten 10 Versionen (leads/projekt7_Leads-<zufall>.xlsx).
+Der Speicher behält die letzten 10 Versionen (leads/MobiScan_Leads-<zufall>.xlsx).
 Dieses Skript zeigt alle Versionen mit der Anzahl Leads und macht eine gewählte Version
 wieder zur neuesten. Es löscht nichts.
 
@@ -10,7 +10,7 @@ Aufruf (im Projektordner, mit dem Token aus Vercel → Storage → Blob → .env
     python scripts/restore_blob.py --restore 3          # Version Nr. 3 wiederherstellen
     python scripts/restore_blob.py --download 3         # Version Nr. 3 nur herunterladen
 
-Optional: BLOB_PREFIX (Standard leads/projekt7_Leads), BLOB_ACCESS (Standard private).
+Optional: BLOB_PREFIX (Standard leads/MobiScan_Leads), BLOB_ACCESS (Standard private).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ try:
 except Exception:
     pass
 
-PREFIX = os.getenv("BLOB_PREFIX", "leads/projekt7_Leads")
+PREFIX = os.getenv("BLOB_PREFIX", "leads/MobiScan_Leads")
 ACCESS = os.getenv("BLOB_ACCESS", "private").lower()
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -90,7 +90,7 @@ def main() -> None:
         sys.exit(f"Version {nr} gibt es nicht.")
 
     data = cache[nr]
-    backup = f"projekt7_Leads_Version{nr}.xlsx"
+    backup = f"MobiScan_Leads_Version{nr}.xlsx"
     with open(backup, "wb") as fh:
         fh.write(data)
     print(f"\nVersion {nr} lokal gespeichert: {backup}")

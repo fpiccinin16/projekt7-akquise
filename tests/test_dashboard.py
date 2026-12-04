@@ -56,4 +56,5 @@ def test_detail_has_labels_and_export(store):
     assert d["kriterien_katalog"]["region"]["label"] == "Zielregion Ost-/Deutschschweiz"
     csv = c.get("/api/export.csv").content.decode("utf-8-sig")
     assert csv.splitlines()[0].startswith("Lead ID;Firma") and ";Handel;" in csv
-    assert "projekt7" in c.get("/").text
+    assert "MobiScan" in c.get("/").text
+    assert d["kriterien_katalog"]["abapoint_im_einsatz"]["min_punkte"] == -10

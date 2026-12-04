@@ -2,7 +2,7 @@
 
 Damit nutzen Dashboard (Vercel) und Wochenlauf (GitHub Actions) dieselbe Datei.
 
-- Jede Speicherung lädt eine neue Version mit eindeutigem Namen hoch (leads/projekt7_Leads-<zufall>.xlsx).
+- Jede Speicherung lädt eine neue Version mit eindeutigem Namen hoch (leads/MobiScan_Leads-<zufall>.xlsx).
   So gibt es keine veralteten Zwischenspeicher-Kopien nach einem Überschreiben.
 - Beim Lesen wird immer die neueste Version geholt. Die letzten 10 Versionen bleiben als Sicherung.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 logger = logging.getLogger("p7_akquise.blob")
 
-PREFIX = os.getenv("BLOB_PREFIX", "leads/projekt7_Leads")
+PREFIX = os.getenv("BLOB_PREFIX", "leads/MobiScan_Leads")
 KEEP_VERSIONS = 10
 
 _BLOB_LOCK = threading.Lock()

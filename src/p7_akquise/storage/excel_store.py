@@ -1,6 +1,6 @@
-"""ExcelStore-Implementierung für projekt7 Leads mittels openpyxl.
+"""ExcelStore-Implementierung für MobiScan Leads mittels openpyxl.
 
-Verwaltet die Excel-Arbeitsmappe projekt7_Leads.xlsx mit den 4 Blättern:
+Verwaltet die Excel-Arbeitsmappe MobiScan_Leads.xlsx mit den 4 Blättern:
 - Leads: Haupttabelle inkl. Dropdown-Datenvalidierung
 - Ausschluss: Liste ausgeschlossener Domains (Bestandskunden, Wettbewerber etc.)
 - Protokoll: Logbuch der Pipeline-Läufe
@@ -43,7 +43,7 @@ LEADS_COLUMNS = [
     ("ort", "Ort", 18),
     ("kanton", "Kanton", 8),
     ("land", "Land", 8),
-    ("segment", "Segment (A=Produktion, B=Handel, C=andere)", 16),
+    ("segment", "Segment (A=Produktion, B=Handel, C=weitere)", 16),
     ("branche", "Branche", 20),
     ("groesse", "Grösse", 16),
     ("kaufsignal", "Signal", 30),
@@ -140,7 +140,9 @@ VERWERFUNGSGRUENDE = [
     "kein Bedarf",
     "Bestandskunde",
     "Wettbewerber",
-    "hat Abacus",
+    "kein Abacus",
+    "nutzt AbaPoint",
+    "anderes ERP",
     "Kontakt fehlt",
     "Sonstiges",
 ]
@@ -149,7 +151,7 @@ VERWERFUNGSGRUENDE = [
 class ExcelStore(LeadStore):
     """Excel-basierter LeadStore mit openpyxl."""
 
-    def __init__(self, file_path: str | Path = "data/projekt7_Leads.xlsx") -> None:
+    def __init__(self, file_path: str | Path = "data/MobiScan_Leads.xlsx") -> None:
         self.file_path = Path(file_path)
         self._blob_download_failed: bool = False
         self._known_lead_count: int = 0
@@ -326,9 +328,9 @@ class ExcelStore(LeadStore):
         except Exception as e:
             logger.warning("Beschädigte Arbeitskopie (%s). Stelle aus Vorlage wieder her.", e)
             candidates = [
-                Path("data/projekt7_Leads.xlsx"),
-                Path("/var/task/data/projekt7_Leads.xlsx"),
-                Path(__file__).resolve().parents[3] / "data" / "projekt7_Leads.xlsx",
+                Path("data/MobiScan_Leads.xlsx"),
+                Path("/var/task/data/MobiScan_Leads.xlsx"),
+                Path(__file__).resolve().parents[3] / "data" / "MobiScan_Leads.xlsx",
             ]
             recovered = False
             for cand in candidates:

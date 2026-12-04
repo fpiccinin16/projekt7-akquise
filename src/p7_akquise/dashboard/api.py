@@ -1,4 +1,4 @@
-"""FastAPI-Backend für das Dashboard «projekt7 Lead-Cockpit»."""
+"""FastAPI-Backend für das Dashboard «MobiScan Lead-Cockpit»."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _GLOBAL_STORE: LeadStore | None = None
 def get_lead_store() -> LeadStore:
     global _GLOBAL_STORE
     if _GLOBAL_STORE is None:
-        _GLOBAL_STORE = ExcelStore(setting("storage", "excel_path", "data/projekt7_Leads.xlsx"))
+        _GLOBAL_STORE = ExcelStore(setting("storage", "excel_path", "data/MobiScan_Leads.xlsx"))
     return _GLOBAL_STORE
 
 
@@ -87,8 +87,8 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         set_lead_store(store)
 
     app = FastAPI(
-        title="projekt7 Lead-Cockpit",
-        description="Prüfung, Freigabe und Nachverfolgung von Leads für das Team Produktion und Handel",
+        title="MobiScan Lead-Cockpit",
+        description="Prüfung, Freigabe und Nachverfolgung von Leads für MobiScan (Abacus-KMU mit Warenfluss)",
         version="1.0.0",
     )
 
@@ -237,10 +237,13 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             if isinstance(crit_map, dict):
                 for c_name, c_def in crit_map.items():
                     p = c_def.get("punkte", 0)
-                    max_p = max(p.values()) if isinstance(p, dict) else int(p)
+                    werte = [int(v) for v in p.values()] if isinstance(p, dict) else [int(p)]
+                    max_p = max(max(werte), 0)
+                    min_p = min(min(werte), 0)
                     criteria_catalog[c_name] = {
                         "kategorie": cat,
                         "max_punkte": max_p,
+                        "min_punkte": min_p,
                         "label": (cfg.labels or {}).get(c_name, c_name),
                     }
 
@@ -498,12 +501,14 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
                 raise HTTPException(status_code=422, detail="Teilscores muss ein JSON-Objekt sein (teilscores)")
             cfg = load_scoring_model()
             max_catalog: dict[str, int] = {}
+            min_catalog: dict[str, int] = {}
             for _cat, c_map in cfg.kriterien.items():
                 if isinstance(c_map, dict):
                     for cn, cd in c_map.items():
                         pts = cd.get("punkte", 0)
-                        max_p = max(pts.values()) if isinstance(pts, dict) else int(pts)
-                        max_catalog[cn] = max_p
+                        werte = [int(v) for v in pts.values()] if isinstance(pts, dict) else [int(pts)]
+                        max_catalog[cn] = max(max(werte), 0)
+                        min_catalog[cn] = min(min(werte), 0)
             for k_name, val_p in ts.items():
                 try:
                     p_int = int(val_p)
@@ -511,8 +516,13 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
                     raise HTTPException(status_code=422, detail=f"Teilscore für '{k_name}' muss eine Zahl sein (teilscores)")
                 if k_name in max_catalog:
                     max_limit = max_catalog[k_name]
-                    if p_int < 0 or p_int > max_limit:
-                        raise HTTPException(status_code=422, detail=f"Teilscore für '{k_name}' darf maximal {max_limit} Punkte betragen (teilscores)")
+                    min_limit = min_catalog.get(k_name, 0)
+                    if p_int < min_limit or p_int > max_limit:
+                        if min_limit < 0:
+                            detail = f"Teilscore für '{k_name}' muss zwischen {min_limit} und {max_limit} Punkten liegen (teilscores)"
+                        else:
+                            detail = f"Teilscore für '{k_name}' darf maximal {max_limit} Punkte betragen (teilscores)"
+                        raise HTTPException(status_code=422, detail=detail)
                 elif p_int < 0 or p_int > 100:
                     raise HTTPException(status_code=422, detail=f"Ungültiger Teilscore für '{k_name}' (teilscores)")
 
@@ -545,9 +555,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             lead.teilscores = new_ts
             from p7_akquise.steps.scoring import ScoringEngine
             engine = ScoringEngine()
-            new_calc_score = sum(new_ts.values())
-            lead.score = new_calc_score
-            lead.klasse = engine.determine_class(new_calc_score)
+            lead.score, lead.klasse = engine.class_for_teilscores(new_ts)
             lead.score_manuell = True
 
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -686,7 +694,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             ("Kontaktiert am", "kontaktiert_am"), ("Wiedervorlage am", "wiedervorlage_am"),
             ("Manuelle Freigabe", "manuelle_freigabe"), ("Modellversion", "modell_version"), ("Erstellt am", "erstellt_am"),
         ]
-        seg_labels = {"A": "Produktion", "B": "Handel", "C": "andere Branche"}
+        seg_labels = {"A": "Produktion", "B": "Handel", "C": "weitere Branche"}
         writer.writerow([c[0] for c in cols])
         for l in leads:
             d = l.model_dump()
@@ -705,7 +713,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             writer.writerow(row)
 
         csv_content = output.getvalue().encode("utf-8")
-        filename = f"projekt7_Leads_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        filename = f"MobiScan_Leads_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         return Response(
             content=csv_content,
             media_type="text/csv; charset=utf-8",
@@ -736,7 +744,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             ])
 
         csv_content = output.getvalue().encode("utf-8")
-        filename = f"projekt7_Aenderungen_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        filename = f"MobiScan_Aenderungen_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         return Response(
             content=csv_content,
             media_type="text/csv; charset=utf-8",
@@ -863,7 +871,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         return Response(
             content=buf.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": "attachment; filename=projekt7_Adressliste_Vorlage.xlsx"},
+            headers={"Content-Disposition": "attachment; filename=MobiScan_Adressliste_Vorlage.xlsx"},
         )
 
     # Statische Frontend-Dateien bereitstellen
@@ -877,7 +885,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         for c in candidates:
             if c.exists():
                 return c.read_text(encoding="utf-8")
-        return "<h1>projekt7 Lead-Cockpit</h1>"
+        return "<h1>MobiScan Lead-Cockpit</h1>"
 
     @app.get("/", response_class=HTMLResponse)
     def serve_index() -> HTMLResponse:

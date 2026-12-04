@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = BASE_DIR / "config"
 
 DEFAULTS: dict[str, Any] = {
-    "storage": {"type": "excel", "excel_path": "data/projekt7_Leads.xlsx"},
+    "storage": {"type": "excel", "excel_path": "data/MobiScan_Leads.xlsx"},
     "pipeline": {
         "kandidaten_pro_lauf": 100,
         "import_bewertungen_pro_lauf": 60,

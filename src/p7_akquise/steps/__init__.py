@@ -1,1 +1,1 @@
-"""Pipeline-Schritte der projekt7 Akquise."""
+"""Pipeline-Schritte der MobiScan Akquise."""

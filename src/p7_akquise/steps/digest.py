@@ -22,7 +22,7 @@ def generate_digest_html(
     due_followups: list[Lead] | None = None,
     excel_link: str = "",
 ) -> str:
-    """Generiert eine strukturierte, responsive HTML-E-Mail im projekt7-Layout."""
+    """Generiert eine strukturierte, responsive HTML-E-Mail im MobiScan-Layout."""
     rows_html = ""
     for lead in a_leads:
         contact_str = "Nicht ermittelt"
@@ -45,14 +45,14 @@ def generate_digest_html(
                 </span>
             </td>
             <td style="padding: 12px; color: #334155;">
-                <strong>{'Produktion' if lead.segment == 'A' else ('Handel' if lead.segment == 'B' else 'andere Branche')}</strong> · {lead.quelle_kanal}<br>
+                <strong>{'Produktion' if lead.segment == 'A' else ('Handel' if lead.segment == 'B' else 'weitere Branche')}</strong> · {lead.quelle_kanal}<br>
                 <span style="font-size: 12px; color: #64748b;">{lead.kaufsignal or ''}</span>
             </td>
             <td style="padding: 12px; color: #334155; font-size: 13px;">
                 {contact_str}
             </td>
             <td style="padding: 12px; color: #334155; font-size: 12px;">
-                <strong>Empfohlen:</strong> {lead.angebot or 'Abacus ERP'}<br>
+                <strong>Empfohlen:</strong> {lead.angebot or 'MobiScan Lager-Module'}<br>
                 <em>{lead.begruendung[:140]}...</em>
             </td>
         </tr>
@@ -91,14 +91,14 @@ def generate_digest_html(
     <html>
     <head>
         <meta charset="utf-8">
-        <title>projekt7 KI-Akquise Wochenübersicht</title>
+        <title>MobiScan KI-Akquise Wochenübersicht</title>
     </head>
     <body style="font-family: Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #1e293b;">
         <div style="max-width: 900px; margin: 0 auto; background: white; border-radius: 8px; border: 1px solid #cbd5e1; overflow: hidden;">
             <!-- Header -->
             <div style="background-color: #1F2A44; padding: 24px; color: white;">
                 <div style="font-size: 24px; font-weight: bold; letter-spacing: 0.5px;">
-                    projekt7 <span style="color: #F59E0B;">Lead-Cockpit</span>
+                    MobiScan <span style="color: #F59E0B;">Lead-Cockpit</span>
                 </div>
                 <div style="font-size: 14px; opacity: 0.85; margin-top: 4px;">
                     Wochenübersicht Neuer Leads | Lauf-ID: {run_stats.get('lauf_id', 'N/A')}
@@ -160,7 +160,7 @@ def generate_digest_html(
 
             <!-- Footer -->
             <div style="padding: 16px 24px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; text-align: center;">
-                projekt7 AG · Team Produktion und Handel · Automatische Wochenanalyse
+                MobiScan AG · Abacus-KMU mit Warenfluss · Automatische Wochenanalyse
             </div>
         </div>
     </body>
@@ -171,7 +171,7 @@ def generate_digest_html(
 
 def send_digest_email(
     html_content: str,
-    subject: str = "projekt7 KI-Akquise: Neue Leads zur Wochenprüfung",
+    subject: str = "MobiScan KI-Akquise: Neue Leads zur Wochenprüfung",
     to_email: str | None = None,
     cc_email: str | None = None,
     dry_run: bool = False,
@@ -201,7 +201,7 @@ def send_digest_email(
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
-        msg["From"] = smtp_user or os.getenv("DIGEST_FROM", "akquise@projektsieben.ch")
+        msg["From"] = smtp_user or os.getenv("DIGEST_FROM", "akquise@mobiscan.ch")
         msg["To"] = to_addr
         if cc_addr:
             msg["Cc"] = cc_addr

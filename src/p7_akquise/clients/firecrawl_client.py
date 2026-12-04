@@ -47,6 +47,9 @@ BLOCKED_DOMAINS = {
     "handelszeitung.ch",
     "swissfirms.ch",
     "projektsieben.ch",
+    "projekt7.ch",
+    "mobiscan.ch",
+    "abacus.ch",
 }
 
 

@@ -4,8 +4,8 @@ from p7_akquise.steps.research import CompanyResearcher, segment_from_text, sugg
 
 HOME = "https://www.muster-metallbau.ch"
 TEXT = (
-    "Die Muster Metallbau AG in St. Gallen fertigt Blechteile. Rund 45 Mitarbeitende. "
-    "Wir suchen eine Fachperson ERP und Informatik. Kontakt: Max Muster, Geschäftsführer, Tel. 071 000 00 00. "
+    "Die Muster Metallbau AG in St. Gallen fertigt Blechteile. Rund 45 Mitarbeitende. Unser Lager liefert schweizweit. "
+    "Wir suchen einen Lageristen (m/w) mit Abacus-Kenntnissen. Kontakt: Max Muster, Geschäftsführer, Tel. 071 000 00 00. "
     "[Über uns](/ueber-uns)"
 )
 
@@ -16,14 +16,14 @@ def llm_answer(url=HOME):
     return {
         "firma": "Muster Metallbau AG", "ort": "St. Gallen", "kanton": "SG", "segment": "Produktion",
         "branche": "Metallbau", "groesse": "45 MA", "kontakt_name": "Max Muster", "kontakt_rolle": "Geschäftsführer",
-        "kontakt_tel": "071 000 00 00", "kaufsignal": "Stelle ERP und Informatik",
+        "kontakt_tel": "071 000 00 00", "kaufsignal": "sucht Lageristen mit Abacus-Kenntnissen",
         "kriterien": [
-            k("segment_produktion_handel", "Produktion", "fertigt Blechteile"),
-            k("groesse_20_100", "45 MA", "Rund 45 Mitarbeitende"),
+            k("abacus_im_einsatz", "Stelleninserat Lagerist", "Lageristen (m/w) mit Abacus-Kenntnissen"),
+            k("branche_warenfluss", "Produktion", "fertigt Blechteile"),
+            k("eigenes_lager", "Lager", "Unser Lager liefert schweizweit"),
+            k("groesse_10_250", "45 MA", "Rund 45 Mitarbeitende"),
             k("region", "Ostschweiz", "Muster Metallbau AG in St. Gallen"),
-            k("deutschsprachig", "ja", "Wir suchen eine Fachperson"),
-            k("erp_signal", "Stelle", "Fachperson ERP und Informatik"),
-            k("prozesskomplexitaet", "Fertigung", "fertigt Blechteile"),
+            k("lager_logistik_stelle", "Lagerist", "Wir suchen einen Lageristen"),
             k("ansprechperson_zielrolle", "GF", "Max Muster, Geschäftsführer"),
             k("direkter_kontaktweg", "Tel", "Tel. 071 000 00 00"),
             k("wachstum_signal", "Neubau", "Wir eröffnen 2027 ein neues Werk"),  # halluziniert
@@ -41,8 +41,8 @@ def test_research_scores_and_rejects_hallucination(fake_web, fake_llm):
     r = CompanyResearcher(firecrawl_client=web, llm_client=fake_llm(llm_answer()))
     lead = r.research_candidate(DiscoveredCandidate(firma="Muster Metallbau AG", domain="muster-metallbau.ch", website=HOME, segment="A"))
     assert lead.teilscores["wachstum_signal"] == 0
-    assert lead.score == 90 and lead.klasse == "A" and lead.status == "zur Prüfung"
-    assert lead.segment == "A" and lead.angebot == "Abacus ERP mit Produktion/PPS"
+    assert lead.score == 85 and lead.klasse == "A" and lead.status == "zur Prüfung"
+    assert lead.segment == "A" and lead.angebot.startswith("MobiScan")
 
 
 def test_import_without_website_resolves_and_keeps_import_data(fake_web, fake_llm):
@@ -71,4 +71,13 @@ def test_website_not_found_gives_error(fake_web, fake_llm):
 
 def test_helpers():
     assert segment_from_text("Handel") == "B" and segment_from_text("Produktion") == "A" and segment_from_text(None) == "C"
-    assert suggest_angebot("B", "Grosshandel", None) == "Abacus Auftragsbearbeitung und Lager"
+    assert segment_from_text("Gewerbe") == "C"
+    assert suggest_angebot("B", "Grosshandel", None) == "MobiScan Rüsten und Lager (Wareneingang, -ausgang, Inventur)"
+    assert suggest_angebot("A", "Metallbau", "manuelle Inventur") == "MobiScan Lager: Inventur und Bestandsführung per QR-Code"
+
+
+def test_careers_page_comes_first():
+    r = CompanyResearcher(firecrawl_client=object(), llm_client=object(), max_pages=3)
+    md = "[News](/news) [Über uns](/ueber-uns) [Kontakt](/kontakt) [Jobs](/jobs)"
+    urls = r.find_subpage_urls(HOME, md)
+    assert urls[0] == HOME + "/jobs" and len(urls) == 2

@@ -148,9 +148,12 @@ class ClaudeWebClient:
         self.credits_used += 2.0
         prompt = (
             f"Suche im Web nach: {query}\n"
-            "Nenne konkrete Unternehmen (Produktions- oder Handelsfirmen mit Sitz in der Deutschschweiz), "
-            "die in den Suchergebnissen vorkommen. Nicht aufnehmen: Verzeichnisse, Jobportale, Medien, Verbände, "
-            "Behörden, Software- oder ERP-Anbieter.\n"
+            "Nenne konkrete Unternehmen mit Sitz in der Deutschschweiz, die physische Waren produzieren, handeln "
+            "oder lagern (Produktion, Handel, Gewerbe mit Lager), und die in den Suchergebnissen vorkommen. "
+            "Firmen mit Hinweis auf die ERP-Software Abacus (z. B. Stelleninserat mit Abacus-Kenntnissen, "
+            "Abacus-Referenz) zuerst nennen. Bei Stelleninseraten den Arbeitgeber nennen, nicht das Jobportal. "
+            "Nicht aufnehmen: Verzeichnisse, Jobportale, Medien, Verbände, Behörden, Software-, ERP-, Scanner- "
+            "oder Lagersoftware-Anbieter, Abacus-Vertriebspartner, Treuhand- und Informatikfirmen.\n"
             "Gib für jede Firma die offizielle Firmenwebsite an, wie sie in den Suchergebnissen steht.\n"
             f"Maximal {max_items} Einträge. Antworte ausschliesslich mit JSON: "
             '[{"firma": "…", "website": "https://…", "ort": "…"}]'
