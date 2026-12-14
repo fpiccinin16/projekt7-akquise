@@ -608,7 +608,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             "kaufsignal", "angebot", "kontakt_name", "kontakt_rolle", "kontakt_email", "kontakt_tel",
             "teilscores", "score", "klasse", "begruendung", "quellen", "status", "wiedervorlage_am",
             "kontaktiert_am", "anzahl_nachfass", "mail_entwurf", "kommentar_berater", "historie",
-            "freigabe", "verwerfungsgrund",
+            "freigabe", "verwerfungsgrund", "linkedin_hinweise",
         }
         readonly_fields = {
             "lead_id", "domain", "modell_version", "quelle_kanal", "import_datei", "erstellt_am", "aktualisiert_am",
@@ -718,6 +718,12 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         if new_status == "verworfen" and not (new_grund and str(new_grund).strip()):
             raise HTTPException(status_code=422, detail="Verwerfungsgrund ist Pflicht beim Status 'verworfen' (verwerfungsgrund)")
 
+        # Alte Werte festhalten, bevor website/teilscores weiter unten direkt gesetzt werden
+        # (sonst fehlen diese Änderungen im Protokoll und in den gesperrten Feldern)
+        alte_werte = {f: getattr(lead, f, None) for f in payload.felder}
+        if isinstance(alte_werte.get("teilscores"), dict):
+            alte_werte["teilscores"] = dict(alte_werte["teilscores"])
+
         # score oder klasse direkt geändert -> grund ist Pflicht, score_manuell = True
         if "score" in payload.felder or "klasse" in payload.felder:
             if not (payload.grund and str(payload.grund).strip()):
@@ -747,7 +753,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         now_iso = datetime.now(timezone.utc).isoformat()
         change_entries: list[AenderungEntry] = []
         for field, new_val in payload.felder.items():
-            old_val = getattr(lead, field, None)
+            old_val = alte_werte.get(field)
             alt_str = json.dumps(old_val, ensure_ascii=False) if isinstance(old_val, (dict, list)) else ("" if old_val is None else str(old_val))
             neu_str = json.dumps(new_val, ensure_ascii=False) if isinstance(new_val, (dict, list)) else ("" if new_val is None else str(new_val))
             if alt_str != neu_str:

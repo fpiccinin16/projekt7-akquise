@@ -459,3 +459,22 @@ def test_guard_blocks_save_when_blob_download_fails(store, monkeypatch):
 
 
 
+
+
+def test_patch_linkedin_hinweise_und_teilscores_im_protokoll(store):
+    store.upsert_lead(Lead(domain="muster.ch", firma="Muster AG", ort="St. Gallen", status="zu bewerten"))
+    c = client(store)
+    lead = store.get_lead_by_domain("muster.ch")
+    hinweis = "Max Muster | Geschäftsführer | https://www.linkedin.com/in/max-muster"
+    res = c.patch(f"/api/leads/{lead.lead_id}", json={
+        "felder": {"linkedin_hinweise": hinweis, "teilscores": {"abacus_im_einsatz": 25, "branche_warenfluss": 15}},
+        "benutzer": "Test",
+        "grund": "Recherche",
+    })
+    assert res.status_code == 200
+    data = res.json()["lead"]
+    assert data["linkedin_hinweise"] == hinweis
+    assert data["score"] == 40
+    assert "teilscores" in data["gesperrte_felder"]
+    felder = {e.feld for e in store.get_change_entries(lead.lead_id)}
+    assert {"linkedin_hinweise", "teilscores"} <= felder
