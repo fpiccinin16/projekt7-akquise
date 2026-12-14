@@ -18,6 +18,8 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from p7_akquise.clients.budget import pruefe_budget
+
 load_dotenv()
 
 logger = logging.getLogger("p7_akquise.web")
@@ -106,6 +108,7 @@ class ClaudeWebClient:
             except Exception as e:
                 if is_auth_error(e):
                     raise ApiKeyError(f"Claude-API lehnt den Key ab: {e}") from e
+                pruefe_budget(e)  # Limit/Guthaben erschöpft: Lauf beenden statt weiter Aufrufe abzusetzen
                 msg = str(e).lower()
                 if "429" in msg or "rate" in msg or "overloaded" in msg or "529" in msg:
                     time.sleep(5 * (attempt + 1))
@@ -119,16 +122,22 @@ class ClaudeWebClient:
         return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
 
     # --------------------------------------------------------------- öffentlich
-    def search(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        """Websuche. Gibt eine Liste von {url, title, description} zurück."""
+    def search(self, query: str, limit: int = 10, allowed_domains: list[str] | None = None) -> list[dict[str, Any]]:
+        """Websuche. Gibt eine Liste von {url, title, description} zurück.
+
+        allowed_domains beschränkt die Treffer auf bestimmte Domains (Funktion der Websuche, kein «site:»-Operator).
+        """
         self.call_count += 1
         self.search_count += 1
         self.credits_used += 1.0
+        tool: dict[str, Any] = {"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 1,
+                                "user_location": {"type": "approximate", "country": "CH"}}
+        if allowed_domains:
+            tool["allowed_domains"] = list(allowed_domains)
         blocks = self._create(
-            tools=[{"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 1,
-                    "user_location": {"type": "approximate", "country": "CH"}}],
-            prompt=f"Führe genau eine Websuche aus nach: {query}\nAntworte danach nur mit OK.",
-            max_tokens=64,
+            tools=[tool],
+            prompt=f"Führe sofort und ohne Vorbemerkung genau eine Websuche aus nach: {query}\nAntworte danach nur mit OK.",
+            max_tokens=512,  # wie SYMA: 64 reichte bei längeren Suchbegriffen nicht, die Suche wurde dann gar nicht ausgeführt
         )
         items: list[dict[str, Any]] = []
         for b in blocks:
@@ -151,8 +160,8 @@ class ClaudeWebClient:
         self.credits_used += 1.0
         blocks = self._create(
             tools=[{"type": WEB_FETCH_TOOL, "name": "web_fetch", "max_uses": 1, "max_content_tokens": MAX_CONTENT_TOKENS}],
-            prompt=f"Rufe genau diese Seite mit dem Werkzeug web_fetch ab: {url}\nAntworte danach nur mit OK.",
-            max_tokens=64,
+            prompt=f"Rufe sofort und ohne Vorbemerkung genau diese Seite mit dem Werkzeug web_fetch ab: {url}\nAntworte danach nur mit OK.",
+            max_tokens=1024,  # wie SYMA: 64 reichte nicht, der Abruf wurde dann gar nicht ausgelöst («kein Abrufergebnis»)
             beta=True,
         )
         for b in blocks:
@@ -167,6 +176,9 @@ class ClaudeWebClient:
                     data = ""
                 return {"markdown": data, "metadata": {"title": doc.get("title")}, "url": content.get("url") or url}
             return {"markdown": "", "metadata": {}, "url": url, "error": content.get("error_code", "fetch_error")}
+        typen = ",".join(str(b.get("type")) for b in blocks) or "keine Antwort"
+        text = self._text_of(blocks)[:120].replace("\n", " ")
+        logger.info("Seitenabruf ohne Ergebnis (%s): Blöcke %s; Text: %s", url, typen, text or "-")
         return {"markdown": "", "metadata": {}, "url": url, "error": "kein Abrufergebnis"}
 
     def find_companies(self, query: str, max_items: int = 20) -> list[dict[str, str]]:

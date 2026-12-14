@@ -130,6 +130,10 @@ class Lead(BaseModel):
     branche: str | None = None
     groesse: str | None = None
     kaufsignal: str | None = None
+    linkedin_hinweise: str | None = Field(
+        default=None,
+        description="Mögliche Ansprechpersonen aus der Websuche nach LinkedIn-Profilen (unbestätigt), je Zeile Name | Rolle | URL",
+    )
     angebot: str | None = None
     kontakt_name: str | None = None
     kontakt_rolle: str | None = None

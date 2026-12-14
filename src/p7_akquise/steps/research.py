@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,7 +12,9 @@ from urllib.parse import urljoin, urlparse
 
 from pydantic import BaseModel, Field
 
+from p7_akquise.clients.budget import BudgetErschoepft
 from p7_akquise.clients.claude_web_client import ApiKeyError, is_auth_error
+from p7_akquise.steps.namen import firmen_kern
 from p7_akquise.clients.firecrawl_client import BLOCKED_DOMAINS, FirecrawlClient
 from p7_akquise.clients.llm import LLMClient
 from p7_akquise.models import (
@@ -60,6 +63,28 @@ def verify_evidence(quote: str, raw_pages_text: str) -> bool:
         return False
 
     q = quote.strip()
+
+    # Kontaktwege aus Links (mailto:/tel:): Die Adresse steht oft nur im Link-Ziel, das die
+    # Normalisierung entfernt. Geprüft wird darum die Adresse selbst, auch im Rohtext (aus SYMA übernommen).
+    scheme = re.match(r"^(mailto|tel|callto):\s*", q, re.IGNORECASE)
+    if scheme:
+        addr = q[scheme.end():].split("?")[0].strip()
+        if scheme.group(1).lower() == "mailto":
+            if "@" in addr and addr.lower() in raw_pages_text.lower():
+                return True
+        else:
+            digits = re.sub(r"\D", "", addr)
+            if len(digits) >= 9:
+                raw_digits = re.sub(r"[\s./()\-]", "", raw_pages_text)
+                variants = {digits, digits.removeprefix("41"), digits.removeprefix("0041")}
+                if any(v and (v in raw_digits or "0" + v.lstrip("0") in raw_digits) for v in variants):
+                    return True
+                # Kernnummer ohne Landes-/Ortsvorwahl-Präfix (071… vs. +41 71…)
+                kern = digits.removeprefix("0041").removeprefix("41").lstrip("0")
+                if len(kern) >= 9 and kern in raw_digits:
+                    return True
+        q = addr
+
     for ellipsis in ("...", "…"):
         q = q.replace(ellipsis, " ")
     norm_quote = _normalize_for_match(q)
@@ -111,8 +136,12 @@ class CompanyResearcher:
         scoring_engine: ScoringEngine | None = None,
         prompt_path: str | Path | None = None,
         max_pages: int = 5,
+        linkedin_suche: bool | None = None,
     ) -> None:
         self.firecrawl = firecrawl_client or FirecrawlClient()
+        if linkedin_suche is None:
+            linkedin_suche = os.getenv("LINKEDIN_SUCHE", "1").lower() not in ("0", "false", "nein", "aus")
+        self.linkedin_suche = linkedin_suche
         self.llm = llm_client or LLMClient()
         self.scoring_engine = scoring_engine or ScoringEngine()
         self.max_pages = max_pages
@@ -129,6 +158,54 @@ class CompanyResearcher:
             with open(path, "r", encoding="utf-8") as f:
                 return f.read()
         return "Du bist ein präziser Recherche-Assistent für die Lead-Bewertung der MobiScan AG."
+
+    # ------------------------------------------------------------ LinkedIn-Hinweise
+    # Funktionstitel der Zielrollen (MobiScan: Geschäftsführung, Logistik/Lager, Operations, kaufm. Leitung)
+    LINKEDIN_ROLLEN = "Geschäftsführer OR Inhaber OR Leiter Logistik OR Leiter Operations OR CFO"
+
+    def linkedin_hinweise(self, firma: str, max_n: int = 5) -> list[dict[str, str]]:
+        """Sucht über die Websuche nach LinkedIn-Profilen von Personen der Firma (aus SYMA übernommen).
+
+        LinkedIn selbst wird NICHT aufgerufen (Nutzungsbedingungen, Login): verwendet werden nur Titel der
+        Suchtreffer, z. B. «Max Muster – Geschäftsführer – Firma AG | LinkedIn». Ergebnis ist ein Hinweis
+        ohne Punkte, den der Vertrieb von Hand prüft.
+        """
+        kern = firmen_kern(firma)
+        if len(kern) < 3:
+            return []
+        versuche: list[tuple[str, list[str] | None]] = [
+            (f"{kern} LinkedIn", ["linkedin.com"]),
+            (f"{kern} {self.LINKEDIN_ROLLEN}", ["linkedin.com"]),
+            (f"{kern} {self.LINKEDIN_ROLLEN} LinkedIn", None),
+        ]
+        schluessel = kern.split()[0]
+        out: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for query, domains in versuche:
+            try:
+                treffer = self.firecrawl.search(query, limit=10, allowed_domains=domains) or []
+            except TypeError:  # Web-Client ohne Domain-Einschränkung (z. B. Firecrawl)
+                treffer = self.firecrawl.search(f"site:linkedin.com/in {query}" if domains else query, limit=10) or []
+            for item in treffer:
+                url = str(item.get("url") or "")
+                titel = str(item.get("title") or "")
+                if "linkedin.com/in/" not in url:
+                    continue
+                url = url.split("?")[0]
+                if url in seen or not titel or len(out) >= max_n:
+                    continue
+                t = re.sub(r"\s*[|–-]\s*LinkedIn\s*$", "", titel, flags=re.I).strip()
+                teile = [x.strip() for x in re.split(r"\s+[–—-]\s+|\s*\|\s*", t) if x.strip()]
+                name = teile[0] if teile else ""
+                if schluessel not in titel.lower() or len(name.split()) < 2 or len(name) > 60:
+                    continue  # Profil gehört nicht erkennbar zu dieser Firma
+                rolle = teile[1] if len(teile) > 1 and schluessel not in teile[1].lower() else ""
+                seen.add(url)
+                out.append({"name": name, "rolle": rolle, "url": url})
+            if out:
+                break
+        logger.info("%s: LinkedIn-Suche, %d Hinweise", firma, len(out))
+        return out
 
     def find_subpage_urls(self, base_url: str, markdown: str) -> list[str]:
         """Extrahiert relevante interne Unterseiten aus dem Startseiten-Markdown."""
@@ -347,6 +424,20 @@ SEITENTEXTE:
         lead.quellen = sorted(valid_sources)
         lead.modell_version = scoring_res.modell_version
         lead.status = "zur Prüfung" if scoring_res.klasse == "A" else ("beobachten" if scoring_res.klasse == "B" else "verworfen")
+
+        # LinkedIn-Hinweise zu Ansprechpersonen (nur A/B-Leads, um Suchkosten zu sparen; aus SYMA übernommen)
+        if base is not None and base.linkedin_hinweise:
+            lead.linkedin_hinweise = base.linkedin_hinweise
+        elif self.linkedin_suche and lead.klasse in ("A", "B"):
+            try:
+                hinweise = self.linkedin_hinweise(lead.firma or candidate.firma or "")
+            except (ApiKeyError, BudgetErschoepft):
+                raise
+            except Exception as e:  # noqa: BLE001 – Zusatzinfo, darf die Bewertung nie verhindern
+                logger.warning("LinkedIn-Suche fehlgeschlagen für %s: %s", candidate.domain, e)
+                hinweise = []
+            if hinweise:
+                lead.linkedin_hinweise = "\n".join(f"{h['name']} | {h['rolle']} | {h['url']}" for h in hinweise)
 
         # Manuelle Änderungen und Sperren respektieren
         if base is not None:

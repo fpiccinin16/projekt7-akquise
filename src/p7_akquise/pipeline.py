@@ -20,13 +20,14 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from p7_akquise.clients.budget import BudgetErschoepft
 from p7_akquise.clients.llm import LLMClient
 from p7_akquise.config import setting
 from p7_akquise.logging_config import setup_logging
 from p7_akquise.models import Lead, ProtocolEntry, RejectedLead, normalize_domain
-from p7_akquise.steps.dedupe import filter_candidates
+from p7_akquise.steps.dedupe import DeduplicationResult, filter_candidates
 from p7_akquise.steps.digest import generate_digest_html, send_digest_email
-from p7_akquise.steps.discover import CandidateDiscoverer, DiscoveredCandidate
+from p7_akquise.steps.discover import CandidateDiscoverer, DiscoveredCandidate, DiscoveryResult
 from p7_akquise.steps.drafts import process_leads_drafts_and_followups
 from p7_akquise.steps.importer import leads_to_evaluate
 from p7_akquise.steps.research import CompanyResearcher
@@ -162,31 +163,42 @@ class AkquisePipeline:
 
         researcher = CompanyResearcher(firecrawl_client=self.firecrawl, llm_client=self.llm, scoring_engine=self.scoring_engine)
         buckets: dict[str, list[Lead]] = {"A": [], "B": [], "C": [], "fehler": []}
-
-        # 2. Importierte Adressen bewerten
-        anzahl_import = self.evaluate_imported(researcher, buckets)
-
-        # 3. Neue Firmen per Websuche
-        logger.info("Schritt 3: Suche neue Zielfirmen (max. %d)...", self.kandidaten_pro_lauf)
-        discoverer = CandidateDiscoverer(firecrawl_client=self.firecrawl, max_candidates=self.kandidaten_pro_lauf, store=self.store)
-        discovery_res = discoverer.discover_all(max_candidates=self.kandidaten_pro_lauf)
-
-        # 4. Abgleich
-        dedupe_res = filter_candidates(candidates=discovery_res.candidates, store=self.store, reference_date=ref_date)
-        to_research = dedupe_res.candidates_to_research
-        logger.info(
-            "Zur Recherche: %d (gefiltert: %d Ausschluss, %d Verworfen, %d Bestand; %d B-Leads wieder vorgelegt)",
-            len(to_research), len(dedupe_res.dropped_exclusion), len(dedupe_res.dropped_rejected),
-            len(dedupe_res.dropped_existing), len(dedupe_res.b_leads_resurfaced),
-        )
-
-        # 5./6. Recherche und Scoring der neuen Kandidaten
         web_leads: list[Lead] = []
-        for cand in to_research:
-            existing = self.store.get_lead_by_domain(cand.domain)
-            lead = researcher.research_candidate(cand, base=existing)
-            self._apply_status(lead, buckets)
-            web_leads.append(lead)
+        anzahl_import = 0
+        budget_fehler: BudgetErschoepft | None = None
+        discovery_res = DiscoveryResult()
+        dedupe_res = DeduplicationResult()
+        to_research: list[DiscoveredCandidate] = []
+
+        try:
+            # 2. Importierte Adressen bewerten (werden einzeln gespeichert)
+            anzahl_import = self.evaluate_imported(researcher, buckets)
+
+            # 3. Neue Firmen per Websuche
+            logger.info("Schritt 3: Suche neue Zielfirmen (max. %d)...", self.kandidaten_pro_lauf)
+            discoverer = CandidateDiscoverer(firecrawl_client=self.firecrawl, max_candidates=self.kandidaten_pro_lauf, store=self.store)
+            discovery_res = discoverer.discover_all(max_candidates=self.kandidaten_pro_lauf)
+
+            # 4. Abgleich
+            dedupe_res = filter_candidates(candidates=discovery_res.candidates, store=self.store, reference_date=ref_date)
+            to_research = dedupe_res.candidates_to_research
+            logger.info(
+                "Zur Recherche: %d (gefiltert: %d Ausschluss, %d Verworfen, %d Bestand; %d B-Leads wieder vorgelegt)",
+                len(to_research), len(dedupe_res.dropped_exclusion), len(dedupe_res.dropped_rejected),
+                len(dedupe_res.dropped_existing), len(dedupe_res.b_leads_resurfaced),
+            )
+
+            # 5./6. Recherche und Scoring der neuen Kandidaten
+            for cand in to_research:
+                existing = self.store.get_lead_by_domain(cand.domain)
+                lead = researcher.research_candidate(cand, base=existing)
+                self._apply_status(lead, buckets)
+                web_leads.append(lead)
+        except BudgetErschoepft as e:
+            # Anthropic-Limit/Guthaben erschöpft (aus SYMA übernommen): sofort aufhören, Bisheriges speichern,
+            # nicht bearbeitete Adressen bleiben «zu bewerten» für den nächsten Lauf. Workflow endet rot.
+            logger.error("Anthropic-Budget erschöpft, Lauf wird beendet: %s", e)
+            budget_fehler = e
 
         # 7. Speichern und Protokoll
         saved = 0
@@ -230,6 +242,8 @@ class AkquisePipeline:
             dry_run=self.dry_run,
         )
 
+        if budget_fehler is not None:
+            raise budget_fehler
         logger.info("=== MobiScan Wochenlauf [%s] abgeschlossen ===", lauf_id)
         return {
             "lauf_id": lauf_id,
@@ -264,6 +278,13 @@ def main() -> None:
             check_api_key()
         pipeline = AkquisePipeline(dry_run=args.dry_run, kandidaten_pro_lauf=args.max_kandidaten, import_pro_lauf=args.max_import)
         result = pipeline.run_weekly()
+    except BudgetErschoepft as e:
+        message = f"Lauf abgebrochen: Anthropic-Ausgabenlimit oder Guthaben erschöpft ({e}). Bisherige Ergebnisse sind gespeichert."
+        print(f"::error::{message}")
+        if args.summary_file:
+            with open(args.summary_file, "a", encoding="utf-8") as fh:
+                fh.write(f"## MobiScan Wochenlauf abgebrochen\n\n{message}\n")
+        sys.exit(2)
     except ApiKeyError as e:
         message = f"Lauf abgebrochen: {e}. Bitte das Secret ANTHROPIC_API_KEY erneuern."
         print(f"::error::{message}")

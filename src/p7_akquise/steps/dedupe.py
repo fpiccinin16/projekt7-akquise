@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from p7_akquise.models import Lead, normalize_domain
 from p7_akquise.steps.discover import DiscoveredCandidate
+from p7_akquise.steps.namen import name_schluessel
 from p7_akquise.storage.base import LeadStore
 
 
@@ -42,7 +43,10 @@ def filter_candidates(
     # 1. Bestände aus Store laden
     exclusion_map = {normalize_domain(e.domain): e.grund for e in store.get_exclusion_list()}
     rejected_map = {normalize_domain(r.domain): r.grund for r in store.get_rejected_leads()}
-    existing_map = {normalize_domain(l.domain): l for l in store.get_all_leads()}
+    all_leads = store.get_all_leads()
+    existing_map = {normalize_domain(l.domain): l for l in all_leads}
+    # Bereits bewertete Firmen auch am Namen erkennen (gleiche Firma, andere Domain; aus SYMA übernommen)
+    name_map = {name_schluessel(l.firma): l for l in all_leads if len(name_schluessel(l.firma)) >= 5}
 
     to_research: list[DiscoveredCandidate] = []
     dropped_ex: list[tuple[str, str]] = []
@@ -84,6 +88,12 @@ def filter_candidates(
                 resurfaced_b.append(cand)
             else:
                 dropped_ext.append((domain, f"Bereits vorhanden (Klasse {existing_lead.klasse}, Status {existing_lead.status})"))
+            continue
+
+        key = name_schluessel(cand.firma)
+        if len(key) >= 5 and key in name_map:
+            other = name_map[key]
+            dropped_ext.append((domain, f"Gleicher Firmenname wie {other.firma} ({other.domain})"))
             continue
 
         # Neuer, qualifizierter Kandidat

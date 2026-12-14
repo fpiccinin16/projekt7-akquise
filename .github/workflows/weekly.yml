@@ -1,9 +1,8 @@
 name: MobiScan Lead-Pipeline
 
 on:
-  schedule:
-    # Jeden Montag um 05:00 UTC (06:00 Zürich im Winter, 07:00 im Sommer)
-    - cron: "0 5 * * 1"
+  # Kein automatischer Wochenlauf (Pilotphase, Entscheid Dez 2026): Läufe werden von Hand gestartet,
+  # über den Knopf «Lauf starten» im Cockpit oder hier unter Actions -> Run workflow.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -47,7 +46,7 @@ jobs:
           WEB_PROVIDER: claude
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           BLOB_ACCESS: ${{ vars.BLOB_ACCESS || 'private' }}
-          ANTHROPIC_MODEL: claude-sonnet-4-5-20250929
+          ANTHROPIC_MODEL: claude-sonnet-5-5
           DIGEST_TO: ${{ secrets.DIGEST_TO }}
           DIGEST_CC: ${{ secrets.DIGEST_CC }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}

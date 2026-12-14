@@ -95,7 +95,7 @@ python -m p7_akquise.pipeline                                    # regulärer La
 
 ## Betrieb (wie SYMA)
 
-- **GitHub Actions** (`.github/workflows/weekly.yml`): jeden Montag 06:00 Zürich, manuell mit Dry-Run, `max_kandidaten`, `max_import`.
+- **GitHub Actions** (`.github/workflows/weekly.yml`): nur manuell (Pilotphase), mit Dry-Run, `max_kandidaten`, `max_import`.
   Secrets: `ANTHROPIC_API_KEY`, `BLOB_READ_WRITE_TOKEN`, optional `DIGEST_TO`, `SMTP_*`; Variable `DASHBOARD_URL`.
 - **Vercel**: `vercel.json` und `api/index.py` stellen das Dashboard bereit; Blob-Speicher mit dem Projekt verbinden.
   Für den Knopf «Lauf starten»: `GITHUB_TOKEN` und `GITHUB_REPO` setzen.
@@ -115,6 +115,15 @@ python -m p7_akquise.pipeline                                    # regulärer La
 python -m pytest -q
 ```
 
+## Aus SYMA übernommen (Dezember 2026)
+
+- **Modell und Robustheit:** Sonnet 5.5 (Sonnet 4.5 wurde am 30.11.2026 abgeschaltet), Antwort der Bewertung über einen Werkzeugaufruf (immer gültiges JSON, Reparatur als Rückfall), genug Antwortlänge für Websuche und Seitenabruf (vorher 64 Tokens: Suchen wurden teils gar nicht ausgeführt), Abbruch bei erschöpftem Anthropic-Budget (Bisheriges wird gespeichert, Workflow endet rot), Prozess-Sperre für den gemeinsamen Speicher, kein Rückfall auf die Vorlage im Blob-Betrieb.
+- **Belege:** E-Mail-Adressen und Telefonnummern aus mailto:/tel:-Links zählen als Beleg (auch 071… gegen +41 71…).
+- **Import:** Spalte «Kaufsignal» (auch «Anlass»), Firmen werden auch am Namen erkannt (keine Dubletten bei anderer Domain), falsche Websites (z. B. Verzeichnisse) werden über die Importliste korrigiert und neu bewertet.
+- **LinkedIn-Hinweise:** Für A- und B-Leads sucht der Lauf mögliche Ansprechpersonen über die Titel von Suchtreffern (LinkedIn selbst wird nicht aufgerufen). Unbestätigt, ohne Punkte, abschaltbar mit `LINKEDIN_SUCHE=0`.
+- **Cockpit:** Status per Auswahlmenü mit Farben nach Bedeutung, Kommentar und Wiedervorlage bei jedem Statuswechsel, Verlauf, «Entscheid zurücksetzen», Filter und KPI «Fällig: Nachfassen & Wiedervorlage», Mail-Entwurf Neukunde sofort bei Freigabe und direkt im Detail, Kundenkarte drucken / als PDF (für die Übergabe an den Abacus-Partner), Website-Links in der Liste, Liste ohne seitliches Scrollen.
+- **Läufe nur von Hand:** kein automatischer Montagslauf mehr; Start über «Lauf starten» im Cockpit oder unter GitHub → Actions → Run workflow.
+
 ## Offene Punkte vor dem Pilot
 
 - Scoring-Modell mit MobiScan (Alex Krapf) abstimmen und freigeben, insbesondere: Ist AbaPoint ein Abzug oder ein Wechselsignal?
@@ -123,3 +132,4 @@ python -m pytest -q
 - Lead-Übergabe klären: Wer kontaktiert Endkunden (MobiScan, projekt7 oder der betreuende Abacus-Partner)?
 - Rechtliches prüfen: Kaltakquise (UWG, DSG) und Nutzungsbedingungen der Quellen.
 - Ausbau: zweiter Lead-Strom für Abacus-Vertriebspartner als Wiederverkäufer (Channel-Leads).
+- MobiScan sucht vorerst nur in der Schweiz; keine Ausschreibungen und keine Länder-Erweiterung (Entscheid Dez 2026).

@@ -110,6 +110,14 @@ class LeadStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def clear_lead_fields(self, domain: str, fields: set[str]) -> None:
+        """Leert die genannten Felder eines Leads (z. B. Freigabe und Verwerfungsgrund beim Zurücksetzen)."""
+        return None
+
+    def remove_rejected_lead(self, domain: str) -> bool:
+        """Entfernt die Domain aus der Verworfen-Liste (z. B. wenn ein Verwerfen zurückgenommen wird)."""
+        return False
+
     def delete_lead(self, domain_or_id: str) -> bool:
         """Löscht einen Lead aus dem aktiven Bestand und trägt ihn als verworfen ein."""
         pass

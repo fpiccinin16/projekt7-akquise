@@ -234,7 +234,18 @@
             width: 100%;
             border-collapse: collapse;
             font-size: 13px;
+            table-layout: fixed;   /* Tabellen passen immer in die Breite, kein seitliches Scrollen (aus SYMA) */
         }
+        .table-scroll-container { overflow-x: hidden; }
+        /* Lange Texte in der Liste kürzen statt die Tabelle zu verbreitern (voller Text im Detail bzw. als Tooltip) */
+        .clamp-1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+        .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .zeile-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; color: var(--text-muted); min-width: 0; }
+        .zeile-meta a { color: #3b82f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .zelle-rechts { text-align: right; }
+        .zelle-rechts > * + * { margin-top: 4px; }
+        .signal-text { font-size: 12px; color: var(--text-muted); }
+        #detail-pane a, #detail-pane li, #detail-pane td { overflow-wrap: anywhere; }
 
         table.leads-table th {
             position: sticky;
@@ -266,8 +277,9 @@
         }
 
         table.leads-table td {
-            padding: 12px 14px;
-            vertical-align: middle;
+            padding: 10px 12px;
+            vertical-align: top;
+            overflow: hidden;
         }
 
         .company-col strong {
@@ -276,7 +288,7 @@
             font-size: 14px;
         }
 
-        .company-col span {
+        .company-col > span {
             font-size: 12px;
             color: var(--text-muted);
         }
@@ -602,8 +614,8 @@
             <div class="kpi-label">Adressen zu bewerten</div>
             <div class="kpi-val" id="kpi-zu-bewerten">-</div>
         </div>
-        <div class="kpi-card blue">
-            <div class="kpi-label">Fällige Nachfass-Mails</div>
+        <div class="kpi-card blue" style="cursor: pointer;" title="Klicken: fällige Leads anzeigen" onclick="document.getElementById('filter-status').value='__faellig'; loadLeads();">
+            <div class="kpi-label">Fällig: Nachfassen &amp; Wiedervorlage</div>
             <div class="kpi-val" id="kpi-nachfass">-</div>
         </div>
         <div class="kpi-card green">
@@ -673,17 +685,14 @@
                             <th style="width: 32px; text-align: center; padding: 10px 8px;">
                                 <input type="checkbox" id="select-all-leads" title="Alle sichtbaren Leads auswählen" onchange="toggleSelectAll(this.checked)" style="cursor: pointer;">
                             </th>
-                            <th>Unternehmen</th>
-                            <th>Segment</th>
-                            <th>Herkunft</th>
+                            <th style="width: 46%;">Unternehmen</th>
                             <th>Signal</th>
-                            <th>Score</th>
-                            <th>Status</th>
+                            <th style="width: 122px; text-align: right;">Score / Status</th>
                             <th style="width: 36px;"></th>
                         </tr>
                     </thead>
                     <tbody id="leads-tbody">
-                        <tr><td colspan="7" style="text-align: center; padding: 20px;">Lade Leads...</td></tr>
+                        <tr><td colspan="5" style="text-align: center; padding: 20px;">Lade Leads...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -724,6 +733,7 @@
         let debounceTimer = null;
         let isEditing = false;
         let globalCounts = { total: 0, status: {}, klasse: {}, segment: {}, quelle_kanal: {} };
+        let globalKpis = {};
         let selectedLeadIds = new Set();
 
         function esc(str) {
@@ -789,6 +799,7 @@
             try {
                 const res = await fetch('/api/kpis');
                 const data = await res.json();
+                globalKpis = data;
                 document.getElementById('kpi-a-leads').innerText = data.a_leads_zur_pruefung;
                 document.getElementById('kpi-nachfass').innerText = data.faellige_nachfass;
                 document.getElementById('kpi-zu-bewerten').innerText = data.zu_bewerten;
@@ -834,17 +845,18 @@
 
             const statusOptions = [
                 { val: '', label: 'Status: Alle' },
-                { val: 'zu bewerten', label: `zu bewerten (${st['zu bewerten'] || 0})` },
-                { val: 'zur Prüfung', label: `zur Prüfung (${st['zur Prüfung'] || 0})` },
-                { val: 'beobachten', label: `beobachten (${st['beobachten'] || 0})` },
-                { val: 'freigegeben', label: `freigegeben (${st['freigegeben'] || 0})` },
-                { val: 'kontaktiert', label: `kontaktiert (${st['kontaktiert'] || 0})` },
-                { val: 'nachgefasst_1', label: `nachgefasst 1 (${st['nachgefasst_1'] || 0})` },
-                { val: 'nachgefasst_2', label: `nachgefasst 2 (${st['nachgefasst_2'] || 0})` },
+                { val: '__faellig', label: `Fällig: Nachfassen / Wiedervorlage (${globalKpis.faellige_nachfass ?? 0})` },
+                { val: 'zu bewerten', label: `Zu bewerten (${st['zu bewerten'] || 0})` },
+                { val: 'zur Prüfung', label: `Zur Prüfung (${st['zur Prüfung'] || 0})` },
+                { val: 'beobachten', label: `Beobachten (${st['beobachten'] || 0})` },
+                { val: 'freigegeben', label: `Freigegeben (${st['freigegeben'] || 0})` },
+                { val: 'kontaktiert', label: `Kontaktiert (${st['kontaktiert'] || 0})` },
+                { val: 'nachgefasst_1', label: `Nachgefasst 1× (${st['nachgefasst_1'] || 0})` },
+                { val: 'nachgefasst_2', label: `Nachgefasst 2× (${st['nachgefasst_2'] || 0})` },
                 { val: 'interesse', label: `Interesse (${st['interesse'] || 0})` },
                 { val: 'termin', label: `Termin (${st['termin'] || 0})` },
-                { val: 'kalt', label: `kalt (${st['kalt'] || 0})` },
-                { val: 'verworfen', label: `verworfen (${st['verworfen'] || 0})` },
+                { val: 'kalt', label: `Kalt (${st['kalt'] || 0})` },
+                { val: 'verworfen', label: `Verworfen (${st['verworfen'] || 0})` },
                 { val: 'fehler', label: `Fehler (${st['fehler'] || 0})` },
             ];
             selStatus.innerHTML = statusOptions.map(o => `<option value="${esc(o.val)}">${esc(o.label)}</option>`).join('');
@@ -863,7 +875,7 @@
                 { val: '', label: 'Segment: Alle' },
                 { val: 'A', label: `Produktion (${sg['A'] || 0})` },
                 { val: 'B', label: `Handel (${sg['B'] || 0})` },
-                { val: 'C', label: `andere Branche (${sg['C'] || 0})` },
+                { val: 'C', label: `weitere Branche (${sg['C'] || 0})` },
             ];
             selSegment.innerHTML = segmentOptions.map(o => `<option value="${esc(o.val)}">${esc(o.label)}</option>`).join('');
             selSegment.value = curSegment;
@@ -922,7 +934,8 @@
 
             const params = new URLSearchParams();
             if (search) params.append('search', search);
-            if (status) params.append('status', status);
+            if (status === '__faellig') params.append('faellig', 'true');
+            else if (status) params.append('status', status);
             if (klasse) params.append('klasse', klasse);
             if (segment) params.append('segment', segment);
             if (kanal) params.append('kanal', kanal);
@@ -1034,7 +1047,7 @@
         function renderTable() {
             const tbody = document.getElementById('leads-tbody');
             if (currentLeads.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">Keine Leads gefunden. Importiere eine Adressliste oder starte einen Lauf.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 30px; color: var(--text-muted);">Keine Leads gefunden. Importiere eine Adressliste oder starte einen Lauf.</td></tr>';
                 updateBulkUi();
                 return;
             }
@@ -1043,7 +1056,13 @@
                 const isSelected = lead.lead_id === selectedLeadId ? 'selected' : '';
                 const isChecked = selectedLeadIds.has(lead.lead_id);
                 const scoreClass = lead.klasse === 'A' ? 'score-a' : (lead.klasse === 'B' ? 'score-b' : 'score-c');
-                const statusSlug = (lead.status || 'neu').replace(/\s+/g, '-');
+                const heute = new Date().toISOString().slice(0, 10);
+                const wvFaellig = lead.wiedervorlage_am && lead.wiedervorlage_am.slice(0, 10) <= heute;
+                const ohneWebsite = lead.domain.startsWith('name:');
+                const websiteHtml = lead.website && !ohneWebsite
+                    ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener" onclick="event.stopPropagation();" title="Website öffnen" style="flex-shrink: 0; max-width: 50%;">${esc(lead.domain)} ↗</a>`
+                    : `<span style="flex-shrink: 0;">${ohneWebsite ? 'Website offen' : esc(lead.domain)}</span>`;
+                const segmentHtml = lead.status === 'zu bewerten' ? '<span class="pill pill-segment-c">noch nicht bewertet</span>' : formatSegmentBadge(lead.segment);
 
                 return `
                 <tr class="${isSelected}" onclick="selectLead('${lead.lead_id}')">
@@ -1051,17 +1070,18 @@
                         <input type="checkbox" class="lead-select-chk" data-lead-id="${lead.lead_id}" ${isChecked ? 'checked' : ''} onchange="toggleLeadSelection('${lead.lead_id}', this.checked)" style="cursor: pointer;">
                     </td>
                     <td class="company-col">
-                        <strong>${esc(lead.firma)}</strong>
-                        <span>${esc(lead.ort || (lead.domain.startsWith('name:') ? 'Website offen' : lead.domain))} | ${esc(lead.branche || 'Branche offen')}</span>
+                        <strong class="clamp-1" title="${esc(lead.firma)}">${esc(lead.firma)}</strong>
+                        <div class="zeile-meta">
+                            ${websiteHtml}
+                            <span class="clamp-1" title="${esc([lead.ort, lead.branche].filter(Boolean).join(' · '))}">· ${esc([lead.ort, lead.branche].filter(Boolean).join(' · ') || 'Ort/Branche offen')}</span>
+                        </div>
+                        <div style="margin-top: 5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">${segmentHtml} ${formatKanal(lead.quelle_kanal)}</div>
                     </td>
-                    <td>${lead.status === 'zu bewerten' ? '<span class="pill pill-segment-c">offen</span>' : formatSegmentBadge(lead.segment)}</td>
-                    <td>${formatKanal(lead.quelle_kanal)}</td>
-                    <td style="font-size: 12px; color: var(--text-muted); max-width: 220px;">${esc((lead.kaufsignal || '').slice(0, 90))}</td>
-                    <td>
-                        ${lead.status === 'zu bewerten' ? '<span style="color: var(--text-muted);">–</span>' : `<span class="score-badge ${scoreClass}">${lead.score} (${lead.klasse})</span>`}
-                    </td>
-                    <td>
-                        <span class="pill pill-status ${statusSlug}">${esc(lead.status)}</span>
+                    <td><div class="signal-text clamp-2" title="${esc(lead.kaufsignal || '')}">${esc(lead.kaufsignal || 'Kein Signal erfasst')}</div></td>
+                    <td class="zelle-rechts">
+                        <div>${lead.status === 'zu bewerten' ? '<span style="color: var(--text-muted);">–</span>' : `<span class="score-badge ${scoreClass}">${lead.score} (${lead.klasse})</span>`}</div>
+                        <div>${statusPill(lead)}</div>
+                        ${lead.wiedervorlage_am ? `<div style="font-size: 10.5px; color: ${wvFaellig ? '#c8102e; font-weight: 700' : 'var(--text-muted)'};">WV ${esc(datumCH(lead.wiedervorlage_am))}</div>` : ''}
                     </td>
                     <td style="text-align: center;" onclick="event.stopPropagation();">
                         <button title="Lead löschen (irrelevant)" style="background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 14px; padding: 4px; border-radius: 4px;" onmouseover="this.style.color='#ef4444'; this.style.backgroundColor='#fee2e2';" onmouseout="this.style.color='#94a3b8'; this.style.backgroundColor='transparent';" onclick="deleteLead('${lead.lead_id}')">🗑️</button>
@@ -1255,6 +1275,15 @@
                 `;
             }
 
+            // Status, Freigabe, Kontakt und Rückmeldung laufen über die Status-Auswahl (aus SYMA übernommen)
+            if (!['zu bewerten', 'fehler'].includes(lead.status)) actionHtml = '';
+
+            // LinkedIn-Hinweise (unbestätigt, nur Titel von Suchtreffern)
+            const linkedinHtml = (lead.linkedin_hinweise || '').split('\n').filter(Boolean).map(z => {
+                const [n, r, u] = z.split(' | ');
+                return `<li>${esc(n)}${r ? ', ' + esc(r) : ''}${u ? ` – <a href="${esc(u)}" target="_blank" rel="noopener" style="color: #3b82f6;">Profil ↗</a>` : ''}</li>`;
+            }).join('');
+
             pane.innerHTML = `
                 <div class="detail-header">
                     <div>
@@ -1273,10 +1302,14 @@
                         </div>
                         <div style="display: flex; gap: 6px;">
                             <button class="btn btn-outline" style="color: var(--brand-navy); border-color: var(--border-color); padding: 5px 10px; font-size: 12px;" onclick="startEditing()">✏️ Bearbeiten</button>
+                            <button class="btn btn-outline" style="color: var(--brand-navy); border-color: var(--border-color); padding: 5px 10px; font-size: 12px;" onclick="druckeKarte()" title="Kundenkarte drucken oder als PDF speichern (z. B. für die Übergabe an den Abacus-Partner)">🖨️ Kundenkarte</button>
                             <button class="btn btn-outline" style="color: #6d28d9; border-color: #ddd6fe; background: #faf5ff; padding: 5px 10px; font-size: 12px;" onclick="triggerNeuBewerten('${lead.lead_id}')" title="Setzt Status auf 'zu bewerten' und setzt Bewertungssperren zurück">🔄 Neu bewerten</button>
                         </div>
                     </div>
                 </div>
+
+                ${lead.status !== 'zu bewerten' ? statusLeiste(lead) : ''}
+                ${entwurfHtml(lead)}
 
                 <!-- Score & Potenzial -->
                 <div class="score-progress-box">
@@ -1315,6 +1348,8 @@
                         <tr><td style="color: var(--text-muted);">E-Mail:</td><td>${kontaktEmail} ${renderLock(lead, 'kontakt_email')}</td></tr>
                         <tr><td style="color: var(--text-muted);">Telefon:</td><td>${esc(kontaktTel)} ${renderLock(lead, 'kontakt_tel')}</td></tr>
                     </table>
+                    ${linkedinHtml ? `<div style="margin-top: 8px; font-size: 12.5px;"><span style="color: var(--text-muted);">Mögliche Ansprechpersonen laut LinkedIn-Suche (unbestätigt, von Hand prüfen):</span>
+                        <ul style="margin: 4px 0 0 18px; padding: 0;">${linkedinHtml}</ul></div>` : ''}
                 </div>
 
                 <!-- Freigabe & Aktionen -->
@@ -1335,13 +1370,6 @@
                         ${quellenHtml || '<li style="color: var(--text-muted);">Keine Quellen erfasst</li>'}
                     </ul>
                 </div>
-
-                <!-- Kommentar KAM -->
-                ${lead.kommentar_berater ? `
-                <div style="background: white; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px;">
-                    <div class="section-title"><span>Kommentar KAM ${renderLock(lead, 'kommentar_berater')}</span></div>
-                    <p style="font-size: 13px; color: #334155;">${esc(lead.kommentar_berater)}</p>
-                </div>` : ''}
 
                 <!-- Änderungsverlauf -->
                 <div style="background: white; border: 1px solid var(--border-color); border-radius: 6px; padding: 14px;">
@@ -1968,6 +1996,256 @@
             }
         }
 
+        // ---------- Status-Auswahl in der Kundenkarte (aus SYMA übernommen) ----------
+        // Farben nach Bedeutung: zur Prüfung orange (Handlungsbedarf), freigegeben grün, verworfen grau
+        const STATUS_SCHRITTE = [
+            { key: 'offen', label: 'Zur Prüfung', farbe: '#ea580c', status: ['neu', 'zur Prüfung', 'fehler', 'zu bewerten'] },
+            { key: 'beobachten', label: 'Beobachten', farbe: '#0284c7', status: ['beobachten'] },
+            { key: 'freigegeben', label: 'Freigegeben', farbe: '#16a34a', status: ['freigegeben'] },
+            { key: 'kontaktiert', label: 'Kontaktiert', farbe: '#ca8a04', status: ['kontaktiert'] },
+            { key: 'nachgefasst', label: 'Nachgefasst', farbe: '#9333ea', status: ['nachgefasst_1', 'nachgefasst_2'] },
+            { key: 'interesse', label: 'Interesse', farbe: '#047857', status: ['interesse'] },
+            { key: 'termin', label: 'Termin', farbe: '#065f46', status: ['termin'] },
+            { key: 'kalt', label: 'Kalt', farbe: '#475569', status: ['kalt'] },
+            { key: 'verworfen', label: 'Verworfen', farbe: '#94a3b8', status: ['verworfen'] },
+        ];
+        const STATUS_ZURUECKSETZBAR = ['verworfen', 'freigegeben', 'kontaktiert', 'nachgefasst_1', 'nachgefasst_2', 'interesse', 'termin', 'kalt'];
+        const VERWERFUNGSGRUENDE = ['falsche Branche', 'zu klein', 'zu gross', 'kein Bedarf', 'Bestandskunde', 'Wettbewerber',
+                                    'kein Abacus', 'nutzt AbaPoint', 'anderes ERP', 'Kontakt fehlt', 'Sonstiges'];
+        const BENUTZER = 'MobiScan';
+
+        function statusSchritt(status) {
+            return STATUS_SCHRITTE.find(x => x.status.includes(status)) || STATUS_SCHRITTE[0];
+        }
+
+        function statusText(lead) {
+            if (lead.status === 'zu bewerten') return 'Zu bewerten';
+            if (lead.status === 'fehler') return 'Fehler';
+            const x = statusSchritt(lead.status);
+            return x.label + (x.key === 'nachgefasst' ? ' ' + (lead.anzahl_nachfass || (lead.status === 'nachgefasst_2' ? 2 : 1)) + '×' : '');
+        }
+
+        function statusPill(lead, gross = false) {
+            const farbe = lead.status === 'zu bewerten' ? '#7c3aed' : (lead.status === 'fehler' ? '#b45309' : statusSchritt(lead.status).farbe);
+            return `<span style="display: inline-block; white-space: nowrap; border-radius: 5px; font-weight: 700; color: #fff; background: ${farbe};
+                    padding: ${gross ? '6px 14px' : '3px 9px'}; font-size: ${gross ? '13px' : '11.5px'};">${esc(statusText(lead))}</span>`;
+        }
+
+        function datumCH(iso) {
+            const d = (iso || '').slice(0, 10).split('-');
+            return d.length === 3 ? `${d[2]}.${d[1]}.${d[0]}` : (iso || '');
+        }
+
+        function statusLeiste(lead) {
+            const aktuell = statusSchritt(lead.status);
+            const optionen = STATUS_SCHRITTE.map(x =>
+                `<option value="${x.key}" style="color: ${x.farbe}; font-weight: 700;">${x.label}${x.key === aktuell.key ? ' (aktuell: Kommentar / Wiedervorlage ergänzen)' : ''}</option>`).join('');
+            const heute = new Date().toISOString().slice(0, 10);
+            const wv = lead.wiedervorlage_am ? (lead.wiedervorlage_am.slice(0, 10) <= heute
+                ? ` · <span style="color: #c8102e; font-weight: 700;">Wiedervorlage fällig (${esc(datumCH(lead.wiedervorlage_am))})</span>`
+                : ` · Wiedervorlage ${esc(datumCH(lead.wiedervorlage_am))}`) : '';
+            const info = [
+                `Status: <strong>${esc(statusText(lead))}</strong>`,
+                lead.verwerfungsgrund && lead.status === 'verworfen' ? `Grund: ${esc(lead.verwerfungsgrund)}` : '',
+                lead.kontaktiert_am ? `kontaktiert am ${esc(datumCH(lead.kontaktiert_am))}` : '',
+            ].filter(Boolean).join(' · ') + wv;
+            const verlauf = (lead.kommentar_berater || '').split(' | ').map(x => x.trim()).filter(Boolean).reverse();
+            const zurueck = STATUS_ZURUECKSETZBAR.includes(lead.status)
+                ? `<button class="btn btn-outline" style="color: var(--text-muted); border-color: var(--border-color); padding: 5px 10px; font-size: 12px;"
+                       onclick="zuruecksetzen('${lead.lead_id}')" title="Entscheid rückgängig machen">↩ Entscheid zurücksetzen</button>` : '';
+            return `
+                <div style="background: white; border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px;">
+                    <div class="section-title"><span>Status</span></div>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        ${statusPill(lead, true)}
+                        <select id="status-auswahl" onchange="if (this.value) statusWaehlen(this.value)"
+                                style="padding: 6px 10px; border-radius: 5px; border: 1px solid var(--border-color); font-size: 13px; min-width: 200px;">
+                            <option value="">Status ändern …</option>${optionen}
+                        </select>
+                        ${zurueck}
+                    </div>
+                    <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 7px;">${info}</div>
+                    ${verlauf.length ? `<details style="margin-top: 6px; font-size: 12px;"><summary style="cursor: pointer; color: var(--brand-navy); font-weight: 600;">Verlauf und Kommentare (${verlauf.length})</summary>
+                        <ul style="margin: 4px 0 0 18px; padding: 0;">${verlauf.map(v => `<li>${esc(v)}</li>`).join('')}</ul></details>` : ''}
+                    <div id="status-form"></div>
+                </div>`;
+        }
+
+        function statusWaehlen(key) {
+            const lead = currentLeadDetail;
+            if (!lead) return;
+            const schritt = STATUS_SCHRITTE.find(x => x.key === key);
+            const angesprochen = ['kontaktiert', 'nachgefasst_1', 'nachgefasst_2', 'interesse', 'termin', 'kalt'].includes(lead.status);
+            const pflicht = key === 'verworfen' ? 'Kommentar (oder Grund wählen)'
+                : (key === 'freigegeben' && lead.klasse !== 'A' && !angesprochen ? `Begründung (Pflicht bei Klasse ${esc(lead.klasse)})` : 'Kommentar (optional)');
+            const hinweis = ({
+                offen: 'Der Lead geht auf «zur Prüfung»: der Entscheid steht aus. Freigabe, Verwerfungsgrund und Kontaktdatum werden geleert.',
+                beobachten: 'Vorerst nicht ansprechen, aber im Auge behalten. Ohne Datum erscheint der Lead in 3 Monaten bei den fälligen Aktionen.',
+                freigegeben: 'Bei der Freigabe entsteht sofort ein Mail-Entwurf zum Kopieren (kein automatischer Versand).',
+                kontaktiert: 'Nach 5 Tagen ohne Antwort erscheint der Lead bei den fälligen Nachfassaktionen.',
+                nachgefasst: 'Zählt einen Nachfassversuch (höchstens 2).',
+                termin: 'Akquise abgeschlossen. Weiter: Demo und Übergabe an den betreuenden Abacus-Partner (Kundenkarte drucken).',
+            })[key] || '';
+            const grund = key === 'verworfen' ? `
+                <div class="field-group"><label>Grund:</label>
+                    <select id="sf-grund">
+                        <option value="">-- Grund wählen --</option>
+                        ${VERWERFUNGSGRUENDE.map(g => `<option value="${g}">${g}</option>`).join('')}
+                    </select></div>` : '';
+            document.getElementById('status-form').innerHTML = `
+                <div style="margin-top: 10px; padding: 10px; border-radius: 5px; border: 1px solid ${schritt.farbe}; background: #f8fafc;">
+                    <div style="font-weight: 700; color: ${schritt.farbe}; margin-bottom: 6px;">Status setzen: ${schritt.label}</div>
+                    ${hinweis ? `<p style="font-size: 12px; color: var(--text-muted); margin: 0 0 8px;">${hinweis}</p>` : ''}
+                    ${grund}
+                    <div class="field-group"><label>${pflicht}:</label>
+                        <input type="text" id="sf-kommentar" placeholder="z. B. Absage, meldet sich 2027 wieder"></div>
+                    <div class="field-group"><label>Wiedervorlage am (optional${key === 'beobachten' ? ', leer = in 3 Monaten' : ''}):</label>
+                        <input type="date" id="sf-wiedervorlage" value="${esc((lead.wiedervorlage_am || '').slice(0, 10))}"></div>
+                    <div class="action-buttons">
+                        <button class="btn btn-green" style="background: ${schritt.farbe};" onclick="statusSpeichern('${key}')">Speichern</button>
+                        <button class="btn btn-gray" onclick="document.getElementById('status-form').innerHTML = ''; document.getElementById('status-auswahl').value = '';">Abbrechen</button>
+                    </div>
+                </div>`;
+            const feld = document.getElementById('sf-kommentar');
+            if (feld) feld.focus();
+        }
+
+        async function statusSpeichern(key) {
+            const lead = currentLeadDetail;
+            if (!lead) return;
+            const wert = id => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
+            try {
+                const res = await fetch(`/api/leads/${lead.lead_id}/status`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: key, kommentar: wert('sf-kommentar') || null, grund: wert('sf-grund') || null,
+                                           wiedervorlage_am: wert('sf-wiedervorlage') || null, benutzer: BENUTZER }),
+                });
+                const data = await res.json();
+                if (!res.ok) { alert(data.detail || 'Status konnte nicht gesetzt werden.'); return; }
+                await loadLeads();
+                loadKPIs();
+                loadCounts();
+                selectLead(lead.lead_id);
+            } catch (e) {
+                alert('Netzwerkfehler beim Speichern des Status.');
+            }
+        }
+
+        async function zuruecksetzen(leadId) {
+            const lead = currentLeadDetail;
+            const ziel = lead && lead.klasse === 'A' ? 'zur Prüfung' : 'beobachten';
+            const begruendung = prompt(`Entscheid zurücksetzen?\n\nDer Lead geht zurück auf «${ziel}» und kann neu entschieden werden.\n\nBegründung (optional):`, '');
+            if (begruendung === null) return;
+            try {
+                const res = await fetch(`/api/leads/${leadId}/zuruecksetzen`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ begruendung: begruendung.trim() || null, benutzer: BENUTZER }),
+                });
+                const data = await res.json();
+                if (!res.ok) { alert(data.detail || 'Zurücksetzen fehlgeschlagen.'); return; }
+                await loadLeads();
+                loadKPIs();
+                loadCounts();
+                selectLead(leadId);
+            } catch (e) {
+                alert('Netzwerkfehler beim Zurücksetzen.');
+            }
+        }
+
+        function entwurfHtml(lead) {
+            if (!lead.mail_entwurf || !['freigegeben', 'kontaktiert', 'nachgefasst_1', 'nachgefasst_2'].includes(lead.status)) return '';
+            const titel = lead.status === 'freigegeben' ? 'Mail-Entwurf Neukunde' : `Nachfass-Entwurf (Stufe ${lead.anzahl_nachfass || 0})`;
+            const tipp = lead.status === 'freigegeben'
+                ? 'Entwurf kopieren, im eigenen E-Mail-Programm anpassen und versenden, danach oben den Status «Kontaktiert» setzen.' : '';
+            return `
+                <div style="background: white; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--text-muted);">${titel} ${renderLock(lead, 'mail_entwurf')}</span>
+                        <button class="btn btn-outline" style="color: var(--brand-navy); border-color: var(--border-color); padding: 4px 8px; font-size: 11px;" onclick="copyDraft()">Kopieren</button>
+                    </div>
+                    ${tipp ? `<p style="font-size: 12px; color: var(--text-muted); margin: 0 0 6px;">${tipp}</p>` : ''}
+                    <pre id="mail-draft-text" style="white-space: pre-wrap; font-size: 12px; color: #1e293b; background: var(--bg-page); padding: 10px; border-radius: 4px; border: 1px solid #e2e8f0;">${esc(lead.mail_entwurf)}</pre>
+                </div>`;
+        }
+
+        // ---------- Kundenkarte drucken / als PDF speichern (aus SYMA übernommen) ----------
+        function karteHtml(lead) {
+            const zeile = (label, wert) => wert ? `<tr><th>${esc(label)}</th><td>${wert}</td></tr>` : '';
+            const katalog = lead.kriterien_katalog || {};
+            const linkedin = (lead.linkedin_hinweise || '').split('\n').filter(Boolean).map(z => { const [n, r, u] = z.split(' | '); return `<li>${esc(n)}${r ? ', ' + esc(r) : ''}${u ? ` – <span class="url">${esc(u)}</span>` : ''}</li>`; }).join('');
+            const teil = Object.entries(lead.teilscores || {}).map(([k, p]) => `<tr><td>${esc((katalog[k] || {}).label || k)}</td><td class="r">${p}</td></tr>`).join('');
+            const quellen = (lead.quellen || []).map(q => `<li class="url">${esc(q)}</li>`).join('');
+            const verlauf = (lead.kommentar_berater || '').split(' | ').map(x => x.trim()).filter(Boolean).map(v => `<li>${esc(v)}</li>`).join('');
+            const adresse = [lead.strasse, [lead.plz, lead.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+            const heute = new Date().toLocaleDateString('de-CH');
+            return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Kundenkarte ${esc(lead.firma)}</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #1e293b; line-height: 1.4; margin: 0; }
+  .kopf { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #f59e0b; padding-bottom: 6px; margin-bottom: 10px; }
+  .kopf .marke { font-weight: 700; color: #b45309; font-size: 10pt; letter-spacing: .5px; }
+  h1 { font-size: 17pt; margin: 2px 0 2px; color: #1e293b; }
+  .sub { color: #475569; font-size: 10pt; }
+  .score { text-align: right; } .score b { display: block; font-size: 15pt; color: #1e293b; }
+  h2 { font-size: 11.5pt; color: #1e293b; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px; margin: 12px 0 5px; page-break-after: avoid; }
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; color: #64748b; font-weight: normal; width: 32%; vertical-align: top; padding: 2px 6px 2px 0; }
+  td { vertical-align: top; padding: 2px 0; }
+  .teil td { border-bottom: 1px solid #e2e8f0; padding: 2px 4px; } .r { text-align: right; width: 18%; }
+  ul { margin: 3px 0 3px 18px; padding: 0; } li { margin: 1px 0; } p { margin: 3px 0; }
+  pre { white-space: pre-wrap; font-family: inherit; font-size: 9.5pt; background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 8px; margin: 3px 0; }
+  .url { color: #1d4ed8; word-break: break-all; font-size: 9pt; }
+  .block { page-break-inside: avoid; }
+  .fuss { margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 4px; font-size: 8pt; color: #64748b; }
+</style></head><body>
+<div class="kopf">
+  <div><div class="marke">MobiScan AG · Kundenkarte · Scan to Abacus</div>
+    <h1>${esc(lead.firma)}</h1>
+    <div class="sub">${esc(lead.website || lead.domain || '')} · ${esc(adresse || 'Ort k. A.')}</div></div>
+  <div class="score"><b>Score ${lead.score} (${esc(lead.klasse)})</b><span class="sub">Status: ${esc(statusText(lead))}</span></div>
+</div>
+<div class="block"><h2>Übersicht</h2><table>
+  ${zeile('Segment', esc(formatSegment(lead.segment)))}
+  ${zeile('Branche', esc(lead.branche || ''))}
+  ${zeile('Grösse', esc(lead.groesse || ''))}
+  ${zeile('Signal', esc(lead.kaufsignal || ''))}
+  ${zeile('Vorgeschlagener Einstieg', esc(lead.angebot || ''))}
+  ${zeile('Begründung Score', esc(lead.begruendung || ''))}
+  ${zeile('Herkunft', esc(lead.quelle_kanal || ''))}
+</table></div>
+<div class="block"><h2>Ansprechperson</h2><table>
+  ${zeile('Name', esc(lead.kontakt_name || 'nicht ermittelt'))}
+  ${zeile('Rolle', esc(lead.kontakt_rolle || 'nicht ermittelt'))}
+  ${zeile('E-Mail', esc(lead.kontakt_email || 'nicht ermittelt'))}
+  ${zeile('Telefon', esc(lead.kontakt_tel || 'nicht ermittelt'))}
+</table>${linkedin ? `<p style="margin-top:4px;color:#64748b;">Mögliche Ansprechpersonen laut LinkedIn-Suche (unbestätigt):</p><ul>${linkedin}</ul>` : ''}</div>
+${lead.historie ? `<div class="block"><h2>Historie aus der Adressliste</h2><p>${esc(lead.historie)}</p></div>` : ''}
+${verlauf || lead.wiedervorlage_am ? `<div class="block"><h2>Verlauf und Notizen</h2>${verlauf ? `<ul>${verlauf}</ul>` : ''}<table>${zeile('Wiedervorlage', esc(datumCH(lead.wiedervorlage_am || '')))}${zeile('Kontaktiert am', esc(datumCH(lead.kontaktiert_am || '')))}</table></div>` : ''}
+${lead.mail_entwurf ? `<div class="block"><h2>Mail-Entwurf</h2><pre>${esc(lead.mail_entwurf)}</pre></div>` : ''}
+${teil ? `<div class="block"><h2>Teilscores</h2><table class="teil">${teil}</table></div>` : ''}
+${quellen ? `<h2>Quellen</h2><ul>${quellen}</ul>` : ''}
+<div class="fuss">Erstellt am ${heute} aus dem MobiScan Lead-Cockpit · Modell ${esc(lead.modell_version || '')} · Lead-ID ${esc(lead.lead_id)} · Angaben aus öffentlichen Quellen, vor Verwendung prüfen.</div>
+</body></html>`;
+        }
+
+        function druckeKarte() {
+            if (!currentLeadDetail) return;
+            const alt = document.getElementById('druck-frame');
+            if (alt) alt.remove();
+            const f = document.createElement('iframe');
+            f.id = 'druck-frame';
+            f.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0;';
+            document.body.appendChild(f);
+            const doc = f.contentWindow.document;
+            doc.open(); doc.write(karteHtml(currentLeadDetail)); doc.close();
+            // Dateiname im PDF-Dialog = Titel des Dokuments
+            const titel = document.title;
+            document.title = 'Kundenkarte ' + currentLeadDetail.firma;
+            setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); document.title = titel; }, 300);
+        }
+
         function copyDraft() {
             const pre = document.getElementById('mail-draft-text');
             if (pre) {
@@ -2093,6 +2371,11 @@
                 if (btn) {
                     btn.disabled = false;
                     btn.innerText = 'Lauf starten';
+                }
+                // Ohne GitHub-Token (oder bei Fehler) öffnet sich GitHub Actions zum Starten von Hand (wie bei SYMA)
+                if (data.actions_url && data.mode !== 'github_actions') {
+                    window.open(data.actions_url, '_blank', 'noopener');
+                    return;
                 }
                 alert(data.message || 'Lauf gestartet.');
                 setTimeout(async () => {

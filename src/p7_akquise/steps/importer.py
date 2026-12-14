@@ -20,6 +20,7 @@ import openpyxl
 from pydantic import BaseModel, Field
 
 from p7_akquise.models import KANAL_IMPORT, Lead, has_real_domain, name_key, normalize_domain
+from p7_akquise.steps.namen import domain_passt, name_schluessel
 from p7_akquise.storage.base import LeadStore
 
 logger = logging.getLogger("p7_akquise.importer")
@@ -51,6 +52,7 @@ FIELD_SYNONYMS: dict[str, list[str]] = {
     "kontakt_rolle": ["funktion", "position", "rolle", "titel", "jobtitle", "job"],
     "kontakt_email": ["email", "emailadresse", "mail", "emailkontakt"],
     "kontakt_tel": ["telefon", "tel", "phone", "telefonnummer", "telnr", "mobile", "natel", "direktwahl"],
+    "kaufsignal": ["kaufsignal", "anlass", "signal"],
     "historie": ["bemerkung", "bemerkungen", "kommentar", "notiz", "notizen", "status", "interesse", "ergebnis",
                  "angeschrieben", "versendet", "versand", "telefoniert", "rückmeldung", "rueckmeldung", "remarks"],
 }
@@ -151,6 +153,7 @@ class ImportResult(BaseModel):
     ausgeschlossen: int = 0
     ohne_website: int = 0
     durchgestrichen: int = 0
+    website_korrigiert: int = 0
     spalten: dict[str, list[str]] = Field(default_factory=dict)
     nicht_zugeordnet: list[str] = Field(default_factory=list)
 
@@ -229,6 +232,7 @@ def parse_leads(content: bytes, filename: str) -> tuple[list[Lead], ImportResult
             kontakt_rolle=get(row, "kontakt_rolle") or None,
             kontakt_email=email or None,
             kontakt_tel=get(row, "kontakt_tel") or None,
+            kaufsignal=get(row, "kaufsignal") or None,
             quelle_kanal=KANAL_IMPORT,
             import_datei=f"{filename} ({heute})",
             historie=" | ".join(historie_teile) or None,
@@ -254,7 +258,9 @@ def import_address_list(content: bytes, filename: str, store: LeadStore) -> Impo
     """
     leads, result = parse_leads(content, filename)
     excluded = {normalize_domain(e.domain) for e in store.get_exclusion_list()}
-    existing = {normalize_domain(l.domain): l for l in store.get_all_leads()}
+    all_leads = store.get_all_leads()
+    existing = {normalize_domain(l.domain): l for l in all_leads}
+    by_name = {name_schluessel(l.firma): l for l in all_leads if len(name_schluessel(l.firma)) >= 5}
 
     to_save: list[Lead] = []
     for lead in leads:
@@ -263,11 +269,26 @@ def import_address_list(content: bytes, filename: str, store: LeadStore) -> Impo
             continue
         old = existing.get(lead.domain)
         if old is None:
+            # Gleiche Firma unter anderer Domain (aus SYMA übernommen):
+            # - bisherige Domain passt zum Namen -> bestehenden Datensatz ergänzen, keine Dublette
+            # - bisherige Domain passt nicht (z. B. Verzeichnis), Liste hat eine passende Website -> Korrektur:
+            #   Website ersetzen und neu bewerten
+            same = by_name.get(name_schluessel(lead.firma))
+            if same is not None and same not in to_save:
+                if lead.website and has_real_domain(lead.domain) and not domain_passt(same.firma, same.domain) \
+                        and domain_passt(lead.firma, lead.domain) \
+                        and same.status in ("neu", "beobachten", "verworfen", "fehler", "zu bewerten", "zur Prüfung"):
+                    same.historie = " | ".join(x for x in (same.historie, f"Website korrigiert über Import: {same.website} -> {lead.website}") if x)
+                    same.website = lead.website
+                    same.status = "zu bewerten"
+                    result.website_korrigiert += 1
+                old = same
+        if old is None:
             to_save.append(lead)
             result.neu += 1
             continue
         # Bestehenden Datensatz ergänzen, nicht überschreiben
-        for field in ("strasse", "plz", "ort", "kanton", "kontakt_name", "kontakt_rolle", "kontakt_email", "kontakt_tel", "website"):
+        for field in ("strasse", "plz", "ort", "kanton", "kontakt_name", "kontakt_rolle", "kontakt_email", "kontakt_tel", "website", "kaufsignal"):
             if not getattr(old, field) and getattr(lead, field):
                 setattr(old, field, getattr(lead, field))
         if lead.historie and lead.historie not in (old.historie or ""):

@@ -74,6 +74,7 @@ LEADS_COLUMNS = [
     ("manuelle_freigabe", "Manuelle Freigabe (trotz Score)", 18),
     ("gesperrte_felder", "Gesperrte Felder", 25),
     ("score_manuell", "Score manuell", 14),
+    ("linkedin_hinweise", "LinkedIn-Hinweise (unbestätigt)", 40),
 ]
 
 AUSSCHLUSS_COLUMNS = [
@@ -146,6 +147,13 @@ VERWERFUNGSGRUENDE = [
     "Kontakt fehlt",
     "Sonstiges",
 ]
+
+
+# Eine Arbeitskopie pro Prozess: Auf Vercel laufen mehrere Anfragen gleichzeitig im selben Prozess.
+# Laden/Herunterladen und Speichern/Hochladen dürfen sich nicht überschneiden (aus SYMA übernommen).
+import threading as _threading
+
+_DATEI_LOCK = _threading.RLock()
 
 
 class ExcelStore(LeadStore):
@@ -281,6 +289,10 @@ class ExcelStore(LeadStore):
         dv_grund.add(f"{grund_col_letter}2:{grund_col_letter}1000")
 
     def _save(self, wb: openpyxl.Workbook, upload_blob: bool = True) -> None:
+        with _DATEI_LOCK:
+            self._save_unlocked(wb, upload_blob=upload_blob)
+
+    def _save_unlocked(self, wb: openpyxl.Workbook, upload_blob: bool = True) -> None:
         if getattr(self, "_blob", False) and getattr(self, "_blob_download_failed", False):
             raise RuntimeError("Speichern blockiert: Blob-Download ist zuvor fehlgeschlagen. Überschreiben der Daten verhindert.")
 
@@ -311,6 +323,10 @@ class ExcelStore(LeadStore):
             blob_sync.upload(self.file_path)
 
     def _load_workbook(self) -> openpyxl.Workbook:
+        with _DATEI_LOCK:
+            return self._load_workbook_unlocked()
+
+    def _load_workbook_unlocked(self) -> openpyxl.Workbook:
         if getattr(self, "_blob", False):
             from p7_akquise.storage import blob_sync
             try:
@@ -326,6 +342,20 @@ class ExcelStore(LeadStore):
         try:
             wb = openpyxl.load_workbook(self.file_path)
         except Exception as e:
+            if getattr(self, "_blob", False):
+                # Im gemeinsamen Speicher NIE auf die Vorlage zurückfallen (sonst würde ein späteres Speichern
+                # den echten Bestand überschreiben). Einmal sauber neu laden, sonst abbrechen (aus SYMA übernommen).
+                from p7_akquise.storage import blob_sync
+                logger.warning("Arbeitskopie unlesbar (%s). Lade neu aus dem gemeinsamen Speicher.", e)
+                try:
+                    self.file_path.unlink(missing_ok=True)
+                    ok = blob_sync.download_latest(self.file_path)
+                    if ok:
+                        return openpyxl.load_workbook(self.file_path)
+                except Exception as e2:  # noqa: BLE001
+                    logger.error("Erneutes Laden fehlgeschlagen: %s", e2)
+                self._blob_download_failed = True
+                raise RuntimeError("Gemeinsamer Speicher: Lead-Datei konnte nicht gelesen werden. Bitte erneut versuchen.") from e
             logger.warning("Beschädigte Arbeitskopie (%s). Stelle aus Vorlage wieder her.", e)
             candidates = [
                 Path("data/MobiScan_Leads.xlsx"),
@@ -777,6 +807,34 @@ class ExcelStore(LeadStore):
         ws.cell(row=target_row, column=4, value=rejected.verworfen_am)
         self._save(wb)
         wb.close()
+
+    def clear_lead_fields(self, domain: str, fields: set[str]) -> None:
+        """Leert die genannten Spalten eines Leads (aus SYMA übernommen; ws.cell(value=None) leert nicht)."""
+        ziel = normalize_domain(domain)
+        wb = self._load_workbook()
+        ws = wb["Leads"]
+        keys = [k for k, _, _ in LEADS_COLUMNS]
+        dom_col = keys.index("domain") + 1
+        for r in range(2, ws.max_row + 1):
+            if normalize_domain(str(ws.cell(row=r, column=dom_col).value or "")) == ziel:
+                for f in fields:
+                    if f in keys:
+                        ws.cell(row=r, column=keys.index(f) + 1).value = None
+        self._save(wb)
+        wb.close()
+
+    def remove_rejected_lead(self, domain: str) -> bool:
+        """Entfernt alle Einträge dieser Domain aus dem Blatt 'Verworfen'."""
+        ziel = normalize_domain(domain)
+        wb = self._load_workbook()
+        ws = wb["Verworfen"]
+        zeilen = [r for r in range(2, ws.max_row + 1) if normalize_domain(str(ws.cell(row=r, column=1).value or "")) == ziel]
+        for r in reversed(zeilen):
+            ws.delete_rows(r)
+        if zeilen:
+            self._save(wb)
+        wb.close()
+        return bool(zeilen)
 
     def get_rejected_leads(self) -> list[RejectedLead]:
         """Liest alle verworfenen Leads ein."""

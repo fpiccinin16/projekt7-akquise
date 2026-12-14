@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import logging
+
 from p7_akquise.config import setting
 from p7_akquise.models import AenderungEntry, Lead, RejectedLead, normalize_domain
 from p7_akquise.steps.scoring import load_scoring_model
@@ -28,6 +30,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # Globale Store-Referenz (überschreibbar für Tests)
 _GLOBAL_STORE: LeadStore | None = None
+logger = logging.getLogger("p7_akquise.dashboard")
 
 
 def get_lead_store() -> LeadStore:
@@ -77,6 +80,60 @@ class SperreAufhebenPayload(BaseModel):
     feld: str
 
 
+STATUS_ZURUECKSETZBAR = ("verworfen", "freigegeben", "kontaktiert", "nachgefasst_1", "nachgefasst_2", "interesse", "termin", "kalt")
+
+
+class StatusPayload(BaseModel):
+    """Status direkt setzen (Status-Auswahl in der Kundenkarte, aus SYMA übernommen)."""
+    status: Literal["offen", "beobachten", "freigegeben", "kontaktiert", "nachgefasst", "interesse", "termin", "kalt", "verworfen"]
+    kommentar: str | None = None
+    grund: str | None = Field(default=None, description="Verwerfungsgrund (Pflicht bei «verworfen», sonst Kommentar)")
+    wiedervorlage_am: str | None = Field(default=None, description="Datum JJJJ-MM-TT; leer = keine Wiedervorlage")
+    benutzer: str = "MobiScan"
+
+
+class ZuruecksetzenPayload(BaseModel):
+    begruendung: str | None = None
+    benutzer: str = "MobiScan"
+
+
+def _wiedervorlage_faellig(lead: Lead, now: datetime) -> bool:
+    """Wiedervorlage erreicht (nicht bei verworfenen Leads)."""
+    w = (lead.wiedervorlage_am or "")[:10]
+    return bool(w) and lead.status != "verworfen" and w <= now.strftime("%Y-%m-%d")
+
+
+def _nachfassen_faellig(lead: Lead, now: datetime) -> bool:
+    if lead.status != "kontaktiert" or not lead.kontaktiert_am or lead.anzahl_nachfass >= 2:
+        return False
+    try:
+        k_date = datetime.strptime(lead.kontaktiert_am[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return False
+    return (now - k_date).days >= 5
+
+
+def _ist_faellig(lead: Lead, now: datetime) -> bool:
+    return _wiedervorlage_faellig(lead, now) or _nachfassen_faellig(lead, now)
+
+
+def _mail_entwurf_erzeugen(lead: Lead) -> None:
+    """Mail-Entwurf sofort bei der Freigabe (aus SYMA übernommen), nicht erst im nächsten Lauf."""
+    if lead.mail_entwurf:
+        return
+    try:
+        from p7_akquise.steps.drafts import generate_initial_draft
+
+        lead.mail_entwurf = generate_initial_draft(lead)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Mail-Entwurf nicht erzeugt (%s): %s", lead.domain, e)
+
+
+def _find_lead(store: LeadStore, lead_id: str) -> Lead | None:
+    return next((l for l in store.get_all_leads()
+                 if l.lead_id == lead_id or normalize_domain(l.domain) == normalize_domain(lead_id)), None)
+
+
 class BatchDeletePayload(BaseModel):
     lead_ids: list[str]
     grund: str = "Manuell gelöscht (irrelevant)"
@@ -109,19 +166,12 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
 
         a_leads_zur_pruefung = sum(1 for l in all_leads if l.klasse == "A" and l.status == "zur Prüfung")
         
-        # Fällige Nachfassaktionen: kontaktiert vor >= 5 Tagen ohne Folgestatus
-        faellige_nachfass = 0
-        for l in all_leads:
-            if l.status == "kontaktiert" and l.kontaktiert_am:
-                try:
-                    k_date = datetime.strptime(l.kontaktiert_am[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
-                    if (now - k_date).days >= 5 and l.anzahl_nachfass < 2:
-                        faellige_nachfass += 1
-                except Exception:
-                    pass
+        # Fällig: Nachfassen (kontaktiert vor >= 5 Tagen) oder Wiedervorlage erreicht (aus SYMA übernommen)
+        faellige_nachfass = sum(1 for l in all_leads if _ist_faellig(l, now))
 
-        # Freigabequote der A-Leads
-        freigegeben_count = sum(1 for l in all_leads if l.klasse == "A" and l.status in ("freigegeben", "kontaktiert", "interesse"))
+        # Freigabequote der A-Leads (alle späteren Status waren freigegeben)
+        freigegeben_count = sum(1 for l in all_leads if l.klasse == "A" and l.status in (
+            "freigegeben", "kontaktiert", "nachgefasst_1", "nachgefasst_2", "interesse", "termin", "kalt"))
         verworfen_count = sum(1 for l in all_leads if l.klasse == "A" and l.status == "verworfen")
         total_geprueft = freigegeben_count + verworfen_count
         freigabequote = round((freigegeben_count / total_geprueft) * 100, 1) if total_geprueft > 0 else 0.0
@@ -189,9 +239,11 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         klasse: str | None = Query(None),
         status: str | None = Query(None),
         kanal: str | None = Query(None, description="Adressliste oder KI-Websuche"),
+        faellig: bool = Query(False, description="Nur Leads mit fälliger Wiedervorlage oder fälligem Nachfassen"),
         store: LeadStore = Depends(get_lead_store),
     ) -> list[dict[str, Any]]:
         leads = store.get_all_leads()
+        jetzt = datetime.now(timezone.utc)
 
         filtered: list[Lead] = []
         for l in leads:
@@ -200,6 +252,8 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             if segment and l.segment != segment:
                 continue
             if klasse and l.klasse != klasse:
+                continue
+            if faellig and not _ist_faellig(l, jetzt):
                 continue
             if status and l.status != status:
                 continue
@@ -302,8 +356,140 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             updated.manuelle_freigabe = True
             updated.wiedervorlage_am = None
             store.upsert_lead(updated)
+        if updated and payload.entscheid == "ja" and not updated.mail_entwurf:
+            _mail_entwurf_erzeugen(updated)
+            store.upsert_lead(updated)
 
         return {"success": True, "lead": updated.model_dump() if updated else None}
+
+    # 4b. Status direkt setzen (Status-Auswahl in der Kundenkarte), mit Kommentar und Wiedervorlage (aus SYMA)
+    @app.post("/api/leads/{lead_id}/status")
+    def status_setzen(
+        lead_id: str,
+        payload: StatusPayload,
+        store: LeadStore = Depends(get_lead_store),
+    ) -> dict[str, Any]:
+        lead = _find_lead(store, lead_id)
+        if not lead:
+            raise HTTPException(status_code=404, detail="Lead nicht gefunden.")
+        if lead.status == "zu bewerten":
+            raise HTTPException(status_code=409, detail="Der Lead ist noch nicht bewertet; bitte den nächsten Lauf abwarten.")
+        kommentar = (payload.kommentar or "").strip()
+        ziel = payload.status
+        if ziel == "verworfen" and not ((payload.grund or "").strip() or kommentar):
+            raise HTTPException(status_code=422, detail="Bitte einen Grund oder Kommentar für das Verwerfen angeben.")
+        bereits_angesprochen = lead.status in ("kontaktiert", "nachgefasst_1", "nachgefasst_2", "interesse", "termin", "kalt")
+        if ziel == "freigegeben" and lead.klasse != "A" and not kommentar and not bereits_angesprochen:
+            raise HTTPException(status_code=422, detail=f"Für die Freigabe eines {lead.klasse}-Leads ist ein Kommentar (Begründung) nötig.")
+        wv = (payload.wiedervorlage_am or "").strip() or None
+        if wv:
+            try:
+                datetime.strptime(wv[:10], "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Wiedervorlage: Datum im Format JJJJ-MM-TT angeben.")
+        elif ziel == "beobachten":
+            wv = (datetime.now(timezone.utc) + timedelta(days=90)).strftime("%Y-%m-%d")  # leer = in 3 Monaten
+
+        alt = lead.status
+        heute = datetime.now(timezone.utc)
+        leeren: set[str] = set()
+        if ziel in ("offen", "beobachten"):
+            neu_status = "zur Prüfung" if ziel == "offen" else "beobachten"
+            lead.freigabe = None
+            lead.verwerfungsgrund = None
+            lead.manuelle_freigabe = False
+            lead.kontaktiert_am = None
+            lead.anzahl_nachfass = 0
+            leeren |= {"freigabe", "verwerfungsgrund", "manuelle_freigabe", "kontaktiert_am"}
+        elif ziel == "freigegeben":
+            neu_status = "freigegeben"
+            lead.freigabe = "ja"
+            lead.verwerfungsgrund = None
+            leeren.add("verwerfungsgrund")
+            if lead.klasse != "A":
+                lead.manuelle_freigabe = True
+        elif ziel == "verworfen":
+            neu_status = "verworfen"
+            lead.freigabe = "nein"
+            lead.verwerfungsgrund = (payload.grund or "").strip() or "Sonstiges"
+        elif ziel == "kontaktiert":
+            neu_status = "kontaktiert"
+            lead.kontaktiert_am = lead.kontaktiert_am or heute.strftime("%Y-%m-%d")
+        elif ziel == "nachgefasst":
+            lead.anzahl_nachfass = min(2, (lead.anzahl_nachfass or 0) + 1)
+            neu_status = "nachgefasst_2" if lead.anzahl_nachfass >= 2 else "nachgefasst_1"
+            lead.kontaktiert_am = lead.kontaktiert_am or heute.strftime("%Y-%m-%d")
+        else:  # interesse, termin, kalt
+            neu_status = ziel
+        lead.status = neu_status  # type: ignore[assignment]
+        lead.wiedervorlage_am = wv
+        if not wv:
+            leeren.add("wiedervorlage_am")
+
+        notiz = f"{heute.strftime('%d.%m.%Y')} {alt} → {neu_status} ({payload.benutzer})"
+        if ziel == "verworfen":
+            notiz += f", Grund: {lead.verwerfungsgrund}"
+        if kommentar:
+            notiz += f": {kommentar}"
+        if wv:
+            notiz += f" (Wiedervorlage {wv[8:10]}.{wv[5:7]}.{wv[:4]})"  # kein « | », das trennt Verlaufseinträge
+        lead.kommentar_berater = f"{lead.kommentar_berater or ''} | {notiz}".strip(" |")
+        lead.aktualisiert_am = heute.isoformat()
+        if neu_status == "freigegeben":
+            _mail_entwurf_erzeugen(lead)
+
+        store.upsert_lead(lead)
+        if leeren:
+            store.clear_lead_fields(lead.domain, leeren)
+        try:
+            if neu_status == "verworfen" and alt != "verworfen":
+                store.add_rejected_lead(RejectedLead(domain=lead.domain, firma=lead.firma, grund=lead.verwerfungsgrund or "Verworfen"))
+            elif alt == "verworfen" and neu_status != "verworfen":
+                store.remove_rejected_lead(lead.domain)
+        except Exception as e:  # noqa: BLE001 – Status ist trotzdem gesetzt
+            logger.warning("Verworfen-Liste nicht angepasst (%s): %s", lead.domain, e)
+        return {"success": True, "lead": lead.model_dump()}
+
+    # 4c. Entscheid rückgängig machen (verworfen, freigegeben, kontaktiert …), aus SYMA übernommen
+    @app.post("/api/leads/{lead_id}/zuruecksetzen")
+    def zuruecksetzen_action(
+        lead_id: str,
+        payload: ZuruecksetzenPayload,
+        store: LeadStore = Depends(get_lead_store),
+    ) -> dict[str, Any]:
+        lead = _find_lead(store, lead_id)
+        if not lead:
+            raise HTTPException(status_code=404, detail="Lead nicht gefunden.")
+        if lead.status not in STATUS_ZURUECKSETZBAR:
+            raise HTTPException(status_code=409, detail=f"Status '{lead.status}' ist kein Entscheid, der zurückgesetzt werden kann.")
+        alt = lead.status
+        neu = "zur Prüfung" if lead.klasse == "A" else "beobachten"
+        lead.status = neu  # type: ignore[assignment]
+        if neu == "beobachten" and not lead.wiedervorlage_am:
+            lead.wiedervorlage_am = (datetime.now(timezone.utc) + timedelta(days=28)).strftime("%Y-%m-%d")
+        lead.freigabe = None
+        lead.verwerfungsgrund = None
+        lead.manuelle_freigabe = False
+        if alt in ("kontaktiert", "nachgefasst_1", "nachgefasst_2", "interesse", "termin", "kalt"):
+            lead.kontaktiert_am = None
+            lead.anzahl_nachfass = 0
+        datum = datetime.now(timezone.utc).strftime("%d.%m.%Y")
+        notiz = f"{datum} Entscheid zurückgesetzt: {alt} → {neu} ({payload.benutzer})"
+        if payload.begruendung and payload.begruendung.strip():
+            notiz += f": {payload.begruendung.strip()}"
+        lead.kommentar_berater = f"{lead.kommentar_berater or ''} | {notiz}".strip(" |")
+        lead.aktualisiert_am = datetime.now(timezone.utc).isoformat()
+        store.upsert_lead(lead)
+        leeren = {"freigabe", "verwerfungsgrund", "manuelle_freigabe"}
+        if lead.kontaktiert_am is None:
+            leeren.add("kontaktiert_am")
+        store.clear_lead_fields(lead.domain, leeren)
+        if alt == "verworfen":
+            try:
+                store.remove_rejected_lead(lead.domain)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Eintrag in 'Verworfen' nicht entfernt (%s): %s", lead.domain, e)
+        return {"success": True, "lead": lead.model_dump()}
 
     # 5. Als kontaktiert markieren
     @app.post("/api/leads/{lead_id}/kontaktiert")
