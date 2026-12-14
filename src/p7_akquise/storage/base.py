@@ -17,12 +17,12 @@ class LeadStore(ABC):
         pass
 
     @abstractmethod
-    def upsert_lead(self, lead: Lead) -> None:
+    def upsert_lead(self, lead: Lead, change_entries: list[AenderungEntry] | None = None) -> None:
         """Fügt einen Lead ein oder aktualisiert ihn anhand der normalisierten Domain."""
         pass
 
     @abstractmethod
-    def upsert_leads(self, leads: list[Lead]) -> int:
+    def upsert_leads(self, leads: list[Lead], change_entries: list[AenderungEntry] | None = None) -> int:
         """Fügt mehrere Leads ein oder aktualisiert sie. Gibt die Anzahl verarbeiteter Leads zurück."""
         pass
 

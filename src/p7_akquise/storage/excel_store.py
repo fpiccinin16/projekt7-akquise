@@ -486,13 +486,19 @@ class ExcelStore(LeadStore):
                 data.pop(k, None)
         return Lead.model_validate(data)
 
-    def upsert_lead(self, lead: Lead) -> None:
-        """Aktualisiert oder erstellt einen Lead per Domain."""
-        self.upsert_leads([lead])
+    def upsert_lead(self, lead: Lead, change_entries: list[AenderungEntry] | None = None) -> None:
+        """Aktualisiert oder erstellt einen Lead per Domain.
 
-    def upsert_leads(self, leads: list[Lead]) -> int:
-        """Aktualisiert oder erstellt mehrere Leads."""
+        change_entries werden im selben Speichervorgang ins Blatt 'Änderungen' geschrieben.
+        So können Lead-Zeile und Protokoll nicht in verschiedenen Versionen landen.
+        """
+        self.upsert_leads([lead], change_entries=change_entries)
+
+    def upsert_leads(self, leads: list[Lead], change_entries: list[AenderungEntry] | None = None) -> int:
+        """Aktualisiert oder erstellt mehrere Leads (optional samt Änderungsprotokoll, ein einziger Save)."""
         if not leads:
+            if change_entries:
+                self.add_change_entries(change_entries)
             return 0
 
         wb = self._load_workbook()
@@ -548,6 +554,9 @@ class ExcelStore(LeadStore):
                 rows_by_id[lead.lead_id] = target_row
 
             processed += 1
+
+        if change_entries:
+            self._append_change_rows(wb, change_entries)
 
         self._save(wb)
         wb.close()
@@ -758,6 +767,11 @@ class ExcelStore(LeadStore):
         if not entries:
             return
         wb = self._load_workbook()
+        self._append_change_rows(wb, entries)
+        self._save(wb)
+        wb.close()
+
+    def _append_change_rows(self, wb: openpyxl.Workbook, entries: list[AenderungEntry]) -> None:
         ws = self._ensure_aenderungen_sheet(wb)
         keys = [k for k, _, _ in AENDERUNGEN_COLUMNS]
         for entry in entries:
@@ -770,8 +784,6 @@ class ExcelStore(LeadStore):
                 elif isinstance(val, (dict, list)):
                     val = json.dumps(val, ensure_ascii=False)
                 ws.cell(row=target_row, column=col_idx, value=str(val) if val != "" else "")
-        self._save(wb)
-        wb.close()
 
     def get_change_entries(self, lead_id: str | None = None) -> list[AenderungEntry]:
         """Liest Einträge aus dem Blatt 'Änderungen' ein."""

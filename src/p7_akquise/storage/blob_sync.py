@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
+import time
 from pathlib import Path
 
 logger = logging.getLogger("p7_akquise.blob")
@@ -26,6 +28,13 @@ KEEP_VERSIONS = 10
 
 _BLOB_LOCK = threading.Lock()
 _CURRENT_BLOB_URL: str | None = None
+# Sortierschlüssel der Version, die diese Instanz zuletzt geladen oder selbst hochgeladen hat.
+# Schützt vor verlorenen Updates: Die Blob-Liste ist kurz nach einem Upload oft noch nicht
+# aktuell, und uploaded_at hat nur Sekundengenauigkeit (zwei Speicherungen in derselben
+# Sekunde wären sonst zufällig sortiert).
+_CURRENT_KEY: float | None = None
+
+_TS_RE = re.compile(r"-(\d{16,20})(?:-[^/]*)?\.xlsx$")
 
 
 def blob_enabled() -> bool:
@@ -38,10 +47,35 @@ def _access() -> str:
     return os.getenv("BLOB_ACCESS", "private").lower()
 
 
+def _uploaded_ts(blob) -> float:
+    ua = getattr(blob, "uploaded_at", None)
+    if ua is None:
+        return 0.0
+    if hasattr(ua, "timestamp"):
+        try:
+            return float(ua.timestamp())
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(ua).replace("Z", "+00:00")).timestamp()
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def version_key(blob) -> float:
+    """Sortierschlüssel in Sekunden: Zeitmarke (Nanosekunden) aus dem Dateinamen, sonst uploaded_at."""
+    name = str(getattr(blob, "pathname", "") or getattr(blob, "url", ""))
+    m = _TS_RE.search(name.split("?")[0])
+    if m:
+        return int(m.group(1)) / 1e9
+    return _uploaded_ts(blob)
+
+
 def _versions():
     from vercel.blob import sync
     items = list(sync.query_blobs(prefix=PREFIX))
-    items.sort(key=lambda b: str(b.uploaded_at), reverse=True)
+    items.sort(key=version_key, reverse=True)
     return items
 
 
@@ -55,7 +89,7 @@ def has_remote_blobs() -> bool:
 
 def download_latest(target: Path) -> bool:
     """Lädt die neueste gültige Version nach `target`. Gibt False zurück, wenn noch keine existiert."""
-    global _CURRENT_BLOB_URL
+    global _CURRENT_BLOB_URL, _CURRENT_KEY
     with _BLOB_LOCK:
         try:
             from vercel.blob import sync
@@ -71,6 +105,12 @@ def download_latest(target: Path) -> bool:
                     continue
 
                 if target.exists() and _CURRENT_BLOB_URL == candidate.url:
+                    return True
+
+                # Die Liste zeigt nichts Neueres als die eigene Arbeitskopie (z. B. weil der eigene
+                # Upload noch nicht gelistet ist): Arbeitskopie behalten statt eine ältere Version
+                # darüberzuschreiben.
+                if target.exists() and _CURRENT_KEY is not None and version_key(candidate) <= _CURRENT_KEY:
                     return True
 
                 result = sync.get_blob(candidate.url, access=_access())
@@ -89,6 +129,7 @@ def download_latest(target: Path) -> bool:
                 tmp_target.write_bytes(body)
                 os.replace(tmp_target, target)
                 _CURRENT_BLOB_URL = candidate.url
+                _CURRENT_KEY = version_key(candidate)
                 return True
 
             raise RuntimeError(f"Keine gültige Excel-Version im Blob gefunden ({len(versions)} Versionen geprüft).")
@@ -98,12 +139,16 @@ def download_latest(target: Path) -> bool:
 
 
 def upload(source: Path) -> None:
-    global _CURRENT_BLOB_URL
+    global _CURRENT_BLOB_URL, _CURRENT_KEY
     with _BLOB_LOCK:
         from vercel.blob import sync
         data = source.read_bytes()
+        ts_ns = time.time_ns()
+        if _CURRENT_KEY is not None:
+            # streng monoton innerhalb der Instanz, auch bei ungenauer Uhr
+            ts_ns = max(ts_ns, int(_CURRENT_KEY * 1e9) + 1000)
         res = sync.put_blob(
-            f"{PREFIX}.xlsx",
+            f"{PREFIX}-{ts_ns}.xlsx",
             data,
             access=_access(),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -111,6 +156,7 @@ def upload(source: Path) -> None:
         )
         if hasattr(res, "url"):
             _CURRENT_BLOB_URL = res.url
+        _CURRENT_KEY = ts_ns / 1e9
         try:
             old = _versions()[KEEP_VERSIONS:]
             if old:

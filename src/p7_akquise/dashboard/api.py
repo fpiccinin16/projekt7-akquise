@@ -766,12 +766,11 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
                 if field not in ("website", "teilscores"):
                     setattr(lead, field, new_val)
 
-        if change_entries:
-            store.add_change_entries(change_entries)
-
         lead.aktualisiert_am = now_iso
         lead._force_manual_update = True
-        store.upsert_lead(lead)
+        # Lead und Änderungsprotokoll in EINEM Speichervorgang (sonst können sie in verschiedenen
+        # Blob-Versionen landen und sich gegenseitig überschreiben)
+        store.upsert_lead(lead, change_entries=change_entries or None)
         return {"success": True, "lead": lead.model_dump()}
 
     # 6d. Neu bewerten (POST)
@@ -792,7 +791,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
         lead.gesperrte_felder = [f for f in lead.gesperrte_felder if f not in bewertung_fields]
         lead.score_manuell = False
         now_iso = datetime.now(timezone.utc).isoformat()
-        store.add_change_entry(AenderungEntry(
+        eintrag = AenderungEntry(
             lead_id=lead.lead_id,
             firma=lead.firma,
             feld="status",
@@ -801,10 +800,10 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             benutzer="KAM",
             zeitpunkt=now_iso,
             grund="Neu bewerten angestossen",
-        ))
+        )
         lead.aktualisiert_am = now_iso
         lead._force_manual_update = True
-        store.upsert_lead(lead)
+        store.upsert_lead(lead, change_entries=[eintrag])
         return {"success": True, "lead": lead.model_dump()}
 
     # 6e. Sperre aufheben (POST)
@@ -830,7 +829,7 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
                 lead.score_manuell = False
 
         now_iso = datetime.now(timezone.utc).isoformat()
-        store.add_change_entry(AenderungEntry(
+        eintrag = AenderungEntry(
             lead_id=lead.lead_id,
             firma=lead.firma,
             feld=f"sperre:{payload.feld}",
@@ -839,10 +838,10 @@ def create_app(store: LeadStore | None = None) -> FastAPI:
             benutzer="KAM",
             zeitpunkt=now_iso,
             grund="Sperre aufgehoben",
-        ))
+        )
         lead.aktualisiert_am = now_iso
         lead._force_manual_update = True
-        store.upsert_lead(lead)
+        store.upsert_lead(lead, change_entries=[eintrag])
         return {"success": True, "lead": lead.model_dump()}
 
     # 6f. Änderungsverlauf eines Leads (GET)
