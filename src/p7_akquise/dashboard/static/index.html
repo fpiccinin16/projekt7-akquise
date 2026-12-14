@@ -6,20 +6,26 @@
     <title>MobiScan Lead-Cockpit</title>
     <style>
         :root {
-            --brand-navy: #1f2a44;
-            --brand-accent: #d97706;
-            --brand-accent-hover: #b45309;
-            --bg-page: #f8fafc;
-            --border-color: #e2e8f0;
-            --text-dark: #0f172a;
-            --text-muted: #64748b;
+            /* MobiScan-Farben (mobiscan.ch): Violett #2B2161, Mint #00FFB0, Verlauf Mint -> Petrol -> Violett */
+            --brand-navy: #2B2161;
+            --brand-navy-dark: #251F47;
+            --brand-mint: #00FFB0;
+            --brand-mint-soft: #E6FFF6;
+            --brand-teal: #00A39A;
+            --brand-accent: #00857D;
+            --brand-accent-hover: #006F68;
+            --brand-gradient: linear-gradient(90deg, #00FFB0 0%, #00DEA8 15%, #00B39D 39%, #00A39A 51%, #2B2161 100%);
+            --bg-page: #F6F6F8;
+            --border-color: #E4E2EE;
+            --text-dark: #251F47;
+            --text-muted: #6B6880;
         }
 
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: "Galano Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         }
 
         body {
@@ -33,14 +39,29 @@
 
         /* Header */
         header {
-            background-color: var(--brand-navy);
-            color: white;
-            padding: 12px 24px;
+            background-color: white;
+            color: var(--brand-navy);
+            padding: 12px 24px 15px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 3px solid var(--brand-accent);
+            position: relative;
             flex-shrink: 0;
+            box-shadow: 0 1px 0 var(--border-color);
+        }
+
+        header::after {
+            content: "";
+            position: absolute;
+            left: 0; right: 0; bottom: 0;
+            height: 3px;
+            background: var(--brand-gradient);
+        }
+
+        .header-title img.logo {
+            height: 28px;
+            width: auto;
+            display: block;
         }
 
         .header-title {
@@ -51,12 +72,16 @@
 
         .header-title h1 {
             font-size: 20px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            color: var(--brand-navy);
+            padding-left: 12px;
+            border-left: 1px solid var(--border-color);
         }
 
         .header-title span.badge {
-            background-color: var(--brand-accent);
+            background-color: var(--brand-mint);
+            color: var(--brand-navy);
             font-size: 11px;
             padding: 3px 8px;
             border-radius: 4px;
@@ -66,7 +91,7 @@
 
         .header-meta {
             font-size: 13px;
-            opacity: 0.85;
+            color: var(--text-muted);
             display: flex;
             align-items: center;
             gap: 16px;
@@ -79,7 +104,7 @@
 
         button.btn {
             padding: 8px 14px;
-            border-radius: 5px;
+            border-radius: 6px;
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
@@ -91,22 +116,24 @@
         }
 
         button.btn-outline {
-            background: transparent;
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.4);
+            background: white;
+            color: var(--brand-navy);
+            border: 1px solid var(--brand-navy);
         }
 
         button.btn-outline:hover {
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--brand-mint-soft);
         }
 
         button.btn-primary {
-            background: var(--brand-accent);
+            background: var(--brand-navy);
             color: white;
+            border: 1px solid var(--brand-navy);
         }
 
         button.btn-primary:hover {
-            background: var(--brand-accent-hover);
+            background: var(--brand-navy-dark);
+            box-shadow: inset 0 -3px 0 var(--brand-mint);
         }
 
         /* KPI Tiles */
@@ -122,7 +149,7 @@
 
         .kpi-card {
             background: var(--bg-page);
-            border-radius: 6px;
+            border-radius: 8px;
             padding: 12px 16px;
             border-left: 4px solid var(--brand-navy);
             display: flex;
@@ -130,9 +157,9 @@
             justify-content: space-between;
         }
 
-        .kpi-card.red { border-left-color: var(--brand-accent); }
-        .kpi-card.blue { border-left-color: #3b82f6; }
-        .kpi-card.green { border-left-color: #10b981; }
+        .kpi-card.red { border-left-color: var(--brand-mint); }
+        .kpi-card.blue { border-left-color: var(--brand-navy); }
+        .kpi-card.green { border-left-color: var(--brand-teal); }
 
         .kpi-card .kpi-label {
             font-size: 11px;
@@ -268,12 +295,12 @@
         }
 
         table.leads-table tr:hover {
-            background-color: #f8fafc;
+            background-color: #F4F3F9;
         }
 
         table.leads-table tr.selected {
-            background-color: #eff6ff;
-            border-left: 4px solid var(--brand-accent);
+            background-color: var(--brand-mint-soft);
+            border-left: 4px solid var(--brand-mint);
         }
 
         table.leads-table td {
@@ -323,7 +350,7 @@
         .modal h2 { font-size: 18px; color: var(--brand-navy); margin-bottom: 6px; }
         .modal p.hint { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
         .dropzone { display: block; margin-top: 4px; border: 2px dashed var(--border-color); border-radius: 8px; padding: 22px; text-align: center; font-size: 13px; color: var(--text-muted); cursor: pointer; }
-        .dropzone.drag { border-color: var(--brand-accent); background: #fffbeb; }
+        .dropzone.drag { border-color: var(--brand-teal); background: var(--brand-mint-soft); }
         table.mini { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
         table.mini th, table.mini td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
         table.mini th { color: var(--text-muted); font-weight: 600; }
@@ -347,9 +374,9 @@
             white-space: nowrap;
         }
 
-        .score-a { background: var(--brand-accent); color: white; }
-        .score-b { background: #3b82f6; color: white; }
-        .score-c { background: #94a3b8; color: white; }
+        .score-a { background: var(--brand-mint); color: var(--brand-navy); }
+        .score-b { background: var(--brand-navy); color: white; }
+        .score-c { background: #A9A6BC; color: white; }
 
         /* Lock Icon */
         .lock-indicator {
@@ -411,7 +438,7 @@
 
         .score-progress-fill {
             height: 100%;
-            background: var(--brand-accent);
+            background: var(--brand-gradient);
             border-radius: 4px;
         }
 
@@ -591,7 +618,8 @@
     <!-- Header -->
     <header>
         <div class="header-title">
-            <h1>MobiScan <span style="color: var(--brand-accent);">Lead-Cockpit</span></h1>
+            <img class="logo" src="/static/mobiscan-logo.svg" alt="MobiScan">
+            <h1>Lead-Cockpit</h1>
             <span class="badge" id="version-badge">v1.0.0</span>
         </div>
         <div class="header-meta">
@@ -2185,7 +2213,7 @@
   @page { size: A4; margin: 16mm 15mm; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #1e293b; line-height: 1.4; margin: 0; }
   .kopf { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #f59e0b; padding-bottom: 6px; margin-bottom: 10px; }
-  .kopf .marke { font-weight: 700; color: #b45309; font-size: 10pt; letter-spacing: .5px; }
+  .kopf .marke { font-weight: 700; color: #2B2161; font-size: 10pt; letter-spacing: .5px; }
   h1 { font-size: 17pt; margin: 2px 0 2px; color: #1e293b; }
   .sub { color: #475569; font-size: 10pt; }
   .score { text-align: right; } .score b { display: block; font-size: 15pt; color: #1e293b; }
